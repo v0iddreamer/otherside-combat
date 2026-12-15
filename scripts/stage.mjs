@@ -2,7 +2,7 @@
  * O palco: toda a interface de combate, desenhada numa tela de 1280 px de largura (como o mockup)
  * e escalada para caber entre as barras do Foundry. Assim as proporções são sempre as do mockup.
  */
-import { MODULE_ID, esc, num, clamp, setting, glitchName, warn } from './util.mjs';
+import { MODULE_ID, esc, num, clamp, setting, glitchName, warn, streamOn, isStreamUser } from './util.mjs';
 import * as FU from './fu.mjs';
 import { pickBattleBg } from './battle-bg.mjs';
 import { pickArt, CutIn } from './cutin.mjs';
@@ -280,7 +280,7 @@ export class Stage {
     const h = Math.max(240, vh - top);
     // tela estreita (ex.: console aberto): em vez de encolher tudo, o palco fica mais estreito (até 950)
     // e os cards passam para duas fileiras
-    const s = Math.min(h / DESIGN_H, Math.max(w / DESIGN_W, Math.min((h / DESIGN_H) * 0.75, w / 950))) * user * (setting('streamMode') === true ? STREAM_SCALE : 0.8); // 20% menor que o mockup (na transmissão, maior)
+    const s = Math.min(h / DESIGN_H, Math.max(w / DESIGN_W, Math.min((h / DESIGN_H) * 0.75, w / 950))) * user * (streamOn() ? STREAM_SCALE : 0.8); // 20% menor que o mockup (na transmissão, maior)
     this.root.dataset.narrow = w / s < 1180 ? '1' : '0';
     this.scale = s;
     this.offset = { x: left, y: top };
@@ -309,7 +309,8 @@ export class Stage {
     this.root.dataset.glitch = setting('glitch') === false ? '0' : '1';
     this.root.dataset.intensity = setting('intensity') ?? 'table';
     this.root.dataset.calm = this.#calm() ? '1' : '0';
-    const stream = setting('streamMode') === true;
+    const stream = streamOn();
+    document.body.classList.toggle('osc-stream-user', isStreamUser());
     document.body.classList.toggle('osc-stream', stream);
     this.root.dataset.stream = stream ? '1' : '0';
     this.root.dataset.bigtext = pset('bigText') === false ? '0' : '1';

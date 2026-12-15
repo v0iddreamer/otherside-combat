@@ -38,3 +38,11 @@ export function glitchNameHl(name) {
 
 /** Arquivo de imagem ou vídeo? */
 export const isVideo = (src) => /\.(webm|mp4|m4v|ogv)(\?|$)/i.test(String(src ?? ''));
+
+/** 0.20.0: este login é o "Usuário da transmissão" escolhido pelo mestre? */
+export const isStreamUser = () => {
+  const id = setting('streamUser');
+  return !!id && game.user?.id === id;
+};
+/** Modo transmissão valendo nesta tela: ligado à mão ou por ser o usuário da transmissão. */
+export const streamOn = () => setting('streamMode') === true || isStreamUser();

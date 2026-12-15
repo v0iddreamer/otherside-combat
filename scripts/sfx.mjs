@@ -2,7 +2,7 @@
  * Sons da interface (0.19.0), todos sintetizados aqui (sem arquivos de áudio).
  * Volume por pessoa (setting client sfxVolume) vezes o volume de interface do Foundry.
  */
-import { MODULE_ID } from './util.mjs';
+import { MODULE_ID, isStreamUser } from './util.mjs';
 
 let ctx = null;
 let master = null;
@@ -11,7 +11,7 @@ let lastHover = 0;
 function vol() {
   let v = 0.5;
   try {
-    v = (Number(game.settings.get(MODULE_ID, 'sfxVolume')) || 0) / 100;
+    v = (Number(game.settings.get(MODULE_ID, isStreamUser() ? 'streamVolume' : 'sfxVolume')) || 0) / 100;
   } catch (_e) {
     /* antes do registro */
   }

@@ -8,6 +8,7 @@ import { FLAG_ART } from './fu.mjs';
 import { initAzureBridge, setAnchorProvider, azureCheck } from './azure-bridge.mjs';
 import { initScan, testScan } from './scan.mjs';
 import { bindUiSounds, sfx } from './sfx.mjs';
+import { registerBroadcastSettings, initBroadcast } from './broadcast.mjs';
 
 Hooks.once('init', () => {
   registerSettings(() => Stage.refresh());
@@ -42,6 +43,8 @@ Hooks.once('setup', () => {
   patchFaction();
 });
 
+Hooks.once('setup', () => registerBroadcastSettings(() => Stage.refresh()));
+
 Hooks.once('ready', () => {
   if (game.system.id !== 'projectfu') {
     ui.notifications.warn('Otherside — Combate JRPG funciona só com o sistema Fabula Ultima (projectfu).');
@@ -59,6 +62,7 @@ Hooks.once('ready', () => {
   initAzureBridge();
   BattleBg.init();
   initScan();
+  initBroadcast();
   bindUiSounds(Stage.root);
   game.modules.get(MODULE_ID).api = {
     refresh: () => Stage.refresh(),

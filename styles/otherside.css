@@ -1432,3 +1432,8 @@ body.osc-stream .osc-stream-exit { display: block; }
 #osc-root[data-calm="1"] .osc-scan-beam { display: none; }
 /* 0.19.1: na transmissão a ficha do inimigo some sozinha (sem botão de fechar) */
 #osc-root[data-stream="1"] .osc-scan-x { display: none; }
+/* 0.20.0: usuário da transmissão */
+body.osc-stream-user, body.osc-stream-user * { cursor: none !important; }
+body.osc-stream-user .osc-stream-exit { display: none !important; }
+#players .osc-live { margin-left: 6px; font-size: 11px; letter-spacing: 1px; padding: 0 5px; border-radius: 3px; background: #3a2a55; color: #b9a9d6; white-space: nowrap; }
+#players .osc-live.is-on { background: #ff2a3a; color: #fff; }
