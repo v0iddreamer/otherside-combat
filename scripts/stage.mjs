@@ -2119,7 +2119,7 @@ export function initDamageTypes() {
 /** Abre as configurações do Foundry já na aba do Otherside. */
 async function openSettings() {
   try {
-    const app = game.settings.sheet ?? new (foundry.applications?.settings?.SettingsConfig ?? SettingsConfig)();
+    const app = game.settings.sheet ?? new (foundry.applications?.settings?.SettingsConfig ?? globalThis.SettingsConfig)();
     await app.render({ force: true });
     try {
       app.changeTab?.(MODULE_ID, 'categories');

@@ -131,7 +131,7 @@ function hideFoundryTarget() {
     proto[name] = function (...args) {
       const out = orig.apply(this, args);
       try {
-        if (setting('enabled') !== false && setting('hideFoundryTarget') !== false) {
+        if (setting('enabled') !== false && setting('hideFoundryTarget') !== false && inCombat()) {
           for (const g of [this.targetArrows, this.targetPips]) {
             if (g && typeof g.clear === 'function') g.clear();
             else if (g) g.visible = false;
@@ -148,7 +148,7 @@ function hideFoundryTarget() {
   // borda laranja de token selecionado e setas de alvo: escondidas depois de cada refresh do token
   const off = (token) => {
     try {
-      if (setting('enabled') === false || setting('hideFoundryTarget') === false) return;
+      if (setting('enabled') === false || setting('hideFoundryTarget') === false || !inCombat()) return;
       for (const k of ['border', 'targetArrows', 'targetPips']) {
         const g = token?.[k];
         if (g && 'visible' in g) g.visible = false;
@@ -160,6 +160,27 @@ function hideFoundryTarget() {
   Hooks.on('refreshToken', off);
   Hooks.on('controlToken', (t) => setTimeout(() => off(t), 0));
   Hooks.on('targetToken', (_u, t) => setTimeout(() => off(t), 0));
+  // 0.19.1: fora do combate o Foundry volta ao normal (borda de seleção e setas de alvo para preparar o mapa)
+  const redraw = () =>
+    setTimeout(() => {
+      for (const t of canvas?.tokens?.placeables ?? []) {
+        try {
+          t.renderFlags?.set?.({ refreshState: true, refreshTarget: true });
+        } catch (_e) {
+          /* nada */
+        }
+      }
+    }, 60);
+  Hooks.on('deleteCombat', redraw);
+  Hooks.on('updateCombat', (_c, ch) => {
+    if ('round' in (ch ?? {})) redraw();
+  });
+}
+
+/** Combate começado na cena que está aberta. */
+function inCombat() {
+  const c = game.combat;
+  return !!c?.started && (!c.scene || c.scene.id === canvas?.scene?.id);
 }
 
 /** Texto que sobe do token quando o FU aplica dano/cura: some em combate (o Otherside já mostra). */

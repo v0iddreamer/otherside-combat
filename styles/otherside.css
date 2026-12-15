@@ -1430,3 +1430,5 @@ body.osc-stream .osc-stream-exit { display: block; }
 .osc-scan-beam { position: absolute; left: 0; right: 0; height: 40px; top: -40px; pointer-events: none; background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--rgb-b, #22f0ff) 45%, transparent), transparent); animation: osc-scan-beam 1.1s ease-in-out .15s 2 both; }
 @keyframes osc-scan-beam { from { top: -40px; } to { top: 100%; } }
 #osc-root[data-calm="1"] .osc-scan-beam { display: none; }
+/* 0.19.1: na transmissão a ficha do inimigo some sozinha (sem botão de fechar) */
+#osc-root[data-stream="1"] .osc-scan-x { display: none; }
