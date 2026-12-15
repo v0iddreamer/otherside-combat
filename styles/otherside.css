@@ -1437,3 +1437,27 @@ body.osc-stream-user, body.osc-stream-user * { cursor: none !important; }
 body.osc-stream-user .osc-stream-exit { display: none !important; }
 #players .osc-live { margin-left: 6px; font-size: 11px; letter-spacing: 1px; padding: 0 5px; border-radius: 3px; background: #3a2a55; color: #b9a9d6; white-space: nowrap; }
 #players .osc-live.is-on { background: #ff2a3a; color: #fff; }
+
+/* ===== 0.20.1: leitura na transmissão ===== */
+/* marcador da criatura da vez: sem caixa listrada por cima da arte; brilho no chão + cantos neon por fora */
+.osc-wtok.is-turn .osc-glitch { inset: -6%; }
+.osc-wtok.is-turn .osc-glitch i:nth-child(3) { display: none; }
+.osc-wtok.is-turn .osc-glitch::before { inset: auto 4% -10% 4%; height: 26%; border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 75%, transparent), transparent 80%); filter: blur(4px); }
+.osc-wtok.is-turn .osc-glitch i { inset: 0; border: 0; clip-path: none !important; translate: none !important; animation: osc-turn-corners 1.6s ease-in-out infinite !important;
+  background:
+    linear-gradient(var(--accent), var(--accent)) left top / 34px 4px no-repeat, linear-gradient(var(--accent), var(--accent)) left top / 4px 34px no-repeat,
+    linear-gradient(var(--accent), var(--accent)) right top / 34px 4px no-repeat, linear-gradient(var(--accent), var(--accent)) right top / 4px 34px no-repeat,
+    linear-gradient(var(--accent), var(--accent)) left bottom / 34px 4px no-repeat, linear-gradient(var(--accent), var(--accent)) left bottom / 4px 34px no-repeat,
+    linear-gradient(var(--accent), var(--accent)) right bottom / 34px 4px no-repeat, linear-gradient(var(--accent), var(--accent)) right bottom / 4px 34px no-repeat;
+  filter: drop-shadow(0 0 6px var(--accent)); }
+.osc-wtok.is-turn .osc-glitch i:nth-child(2) { inset: -3px; opacity: .55; filter: drop-shadow(0 0 4px var(--rgb-b, #22f0ff)); background-blend-mode: normal;
+  --accent: var(--rgb-b, #22f0ff); animation-delay: -.8s !important; }
+@keyframes osc-turn-corners { 0%, 100% { transform: scale(1); opacity: .85; } 50% { transform: scale(1.04); opacity: 1; } }
+
+/* nomes nunca ficam cortados pelo glitch na transmissão (o glitch fica só no brilho RGB) */
+#osc-root[data-stream="1"] :is(.osc-foe-name, .osc-boss-name, .osc-bp-name, .osc-def-plate b).osc-jit,
+#osc-root[data-stream="1"] .osc-foe-name, #osc-root[data-stream="1"] .osc-bp-name { animation: none !important; clip-path: none !important; transform: none !important; }
+/* fora da transmissão o corte do glitch é mais leve e mais raro */
+@keyframes osc-jit-soft { 0%, 94%, 100% { transform: none; clip-path: none; } 95% { transform: translate(-3px, 0); clip-path: inset(0 0 45% 0); } 97% { transform: translate(3px, 0); clip-path: inset(45% 0 0 0); } }
+#osc-root[data-glitch="1"]:not([data-calm="1"]) .osc-foe-name.osc-jit { animation-name: osc-jit-soft; }
