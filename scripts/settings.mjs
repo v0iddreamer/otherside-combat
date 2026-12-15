@@ -42,6 +42,9 @@ export function registerSettings(onChange) {
   world('hideFoundryTarget', 'Esconder marcações do Foundry nos tokens', 'Tira as setas de alvo e a borda laranja de token selecionado; fica só a marcação do Otherside.', Boolean, true);
   world('hideFoundryNumbers', 'Esconder números de dano/cura do Foundry', 'Em combate, tira o texto grande que sobe do token (ex.: "15 hp"); ficam só os números do Otherside.', Boolean, true);
   world('autoFrame', 'Enquadrar retratos automaticamente', 'Corta a sobra transparente em volta da arte (ex.: arte de token) para o personagem ocupar o quadro do retrato. Desligue para usar a imagem como está.', Boolean, true);
+  world('battleScreens', 'Telas de ENCONTRO e VITÓRIA/DERROTA', 'Abertura com glitch quando o combate começa e tela de resultado com os destaques da luta quando ele termina.', Boolean, true);
+  world('scanCard', 'Ficha do inimigo ao Estudar', 'Depois de um Estudar, todos veem um cartão com o que o resultado revelou (PV, afinidades, traços, ataques).', Boolean, true);
+  client('sfxVolume', 'Volume dos sons da interface (só para você)', 'Sons de menu, confirmar, cancelar, cut-ins e telas de combate. 0 desliga.', Number, 50, { range: { min: 0, max: 100, step: 5 } });
   client('streamMode', 'Modo transmissão (só para este computador)', 'Para o computador que vai para o OBS: esconde toda a interface do Foundry e os botões de ferramenta, aumenta o texto pequeno e engrossa as texturas finas. Para sair: clique duplo no canto de cima à esquerda da tela.', Boolean, false);
   client('bigText', 'Texto grande nos menus e cards (só para você)', 'Menus, descrições, condições e cards dos heróis com letra maior. Desligue para o tamanho compacto.', Boolean, true);
   client('reduceFx', 'Reduzir efeitos (só para você)', 'Cut-ins mais curtos, sem tremidas nem flashes. Também liga sozinho se o sistema pedir menos movimento.', Boolean, false);

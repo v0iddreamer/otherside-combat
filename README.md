@@ -1,4 +1,4 @@
-# Otherside — Combate JRPG (Fabula Ultima) · v0.18.1
+# Otherside — Combate JRPG (Fabula Ultima) · v0.19.0
 
 Módulo novo, escrito do zero a partir do mockup "Otherside — conceito de combate".
 Foundry VTT v14 + sistema Fabula Ultima (projectfu) 5.x.
@@ -49,6 +49,7 @@ Tema, cut-ins (todos / só grandes / só heróis / desligados), cut-in grande do
 - 0.17.0: retratos na mira saem sozinhos depois do dano (ou logo após a esquiva); card que pode agir ganhou luz correndo pela borda no lugar dos traços piscando; enquadramento automático guiado pela altura (arte larga ou que não deu para medir preenche a altura); editor de retrato (clique direito no card ou na placa → AJUSTAR RETRATO: arrastar, zoom, Salvar/Automático) que vale para retrato, mira, aliado e cut-in; aliados ficam atrás dos cards e do leque; cura/apoio em aliados sem token anima no retrato/card do aliado (ponte do Azure).
 - 0.18.0: 6 temas novos (Synthwave, Cristal, Terminal, Sakura, Sangue, Monocromático); painel 🎨 PERSONALIZAR para cada pessoa, salvo só no computador dela: tema, cores (principal, secundária, vida, mana), fontes, tamanho da HUD, texto grande, opacidade dos painéis, cantos, glitch, efeitos, cut-ins, partes escondidas e código para compartilhar o visual. Prévia ao vivo; o mestre e o OBS não mudam.
 - 0.18.1: animações de ataque das criaturas miram o retrato na mira mesmo quando o evento chega antes do retrato aparecer (antes caíam no card); janelas do módulo (painel da criatura, alvos, submenu, "está escolhendo", teste para todos) não ficam mais uma em cima da outra nem das placas dos retratos.
+- 0.19.0: tela de ENCONTRO quando o combate começa; tela de VITÓRIA, DERROTA ou FIM DO CONFLITO com rodadas, duração e destaques (maior dano, mais cura, linha de frente); sons da interface sintetizados (menu, confirmar, cancelar, cut-ins, crítico, fumble, encontro, vitória, derrota, análise) com volume por pessoa; ficha do inimigo depois de Estudar, revelando o que o resultado permite (PV/PM, atributos, defesas, afinidades, traços, ataques e magias).
 - 0.6.1: faixa do cut-in (herói e inimigo) mais estreita e com o texto centralizado, sem vão vazio; título do inimigo em branco com glitch.
 - 0.6.0: fontes "terminal glitch" (Jersey 10 nos títulos, VT323 nos comandos, Share Tech Mono no texto; todas OFL, embutidas). Sem letra rosa destacada nos nomes; glitch RGB mais forte com contorno escuro para leitura.
 - 0.5.1: interface 20% menor (o ajuste de escala nas configurações continua valendo); menus sempre por cima das condições e dos cards; escolha de alvo virou lista com foto, nome e vida, separada em INIMIGOS e ALIADOS; animações 20% mais lentas.

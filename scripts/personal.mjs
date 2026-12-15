@@ -134,7 +134,7 @@ function fontSelect(k, label, p) {
 export function openPersonalize(refresh) {
   document.querySelector('.osc-pz')?.remove();
   const saved = getPersonal();
-  const s0 = { uiScale: Number(setting('uiScale')) || 100, bigText: setting('bigText') !== false, reduceFx: setting('reduceFx') === true, showCutIns: setting('showCutIns') !== false };
+  const s0 = { uiScale: Number(setting('uiScale')) || 100, bigText: setting('bigText') !== false, reduceFx: setting('reduceFx') === true, showCutIns: setting('showCutIns') !== false, sfxVolume: Number(setting('sfxVolume') ?? 50) };
   preview = { p: structuredClone(saved), s: { uiScale: s0.uiScale, bigText: s0.bigText } };
   const fx = { ...s0 };
   const p = preview.p;
@@ -164,6 +164,7 @@ export function openPersonalize(refresh) {
         <label><span>Glitch</span><select data-k="glitch">${opt('table', 'Igual ao da mesa', p.glitch)}${opt('on', 'Ligado', p.glitch)}${opt('off', 'Desligado', p.glitch)}</select></label>
         <label class="osc-pz-chk"><input type="checkbox" data-fx="reduceFx"${fx.reduceFx ? ' checked' : ''}> Reduzir efeitos (sem tremidas e flashes)</label>
         <label class="osc-pz-chk"><input type="checkbox" data-fx="showCutIns"${fx.showCutIns ? ' checked' : ''}> Mostrar cut-ins</label>
+        <label><span>Volume dos sons <em data-out="sfxVolume">${fx.sfxVolume}%</em></span><input type="range" min="0" max="100" step="5" data-fx="sfxVolume" value="${fx.sfxVolume}"></label>
       </section>
       <section><h4>ESCONDER</h4>
         ${Object.entries(HIDE).map(([k, l]) => `<label class="osc-pz-chk"><input type="checkbox" data-hide="${k}"${p.hide?.[k] ? ' checked' : ''}> ${esc(l)}</label>`).join('')}
@@ -203,7 +204,10 @@ export function openPersonalize(refresh) {
     } else if (t.dataset.hide) {
       p.hide = { ...p.hide, [t.dataset.hide]: t.checked };
     } else if (t.dataset.fx) {
-      fx[t.dataset.fx] = t.checked;
+      const k = t.dataset.fx;
+      fx[k] = t.type === 'range' ? Number(t.value) : t.checked;
+      const out = el.querySelector(`[data-out="${k}"]`);
+      if (out) out.textContent = `${t.value}%`;
       return;
     } else return;
     live();
@@ -223,6 +227,7 @@ export function openPersonalize(refresh) {
       preview.s = { uiScale: 100, bigText: true };
       fx.reduceFx = false;
       fx.showCutIns = true;
+      fx.sfxVolume = 50;
       Object.assign(p, preview.p);
       preview.p = p;
       draw();
@@ -269,6 +274,7 @@ export function openPersonalize(refresh) {
       if (s.bigText !== s0.bigText) await game.settings.set(MODULE_ID, 'bigText', s.bigText);
       if (fx.reduceFx !== s0.reduceFx) await game.settings.set(MODULE_ID, 'reduceFx', fx.reduceFx);
       if (fx.showCutIns !== s0.showCutIns) await game.settings.set(MODULE_ID, 'showCutIns', fx.showCutIns);
+      if (fx.sfxVolume !== s0.sfxVolume) await game.settings.set(MODULE_ID, 'sfxVolume', fx.sfxVolume);
       lastKey = '';
       refresh();
       ui.notifications?.info('Visual salvo só na sua tela.');

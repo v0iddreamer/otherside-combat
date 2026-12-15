@@ -14,6 +14,7 @@ import { GroupCheck } from './group-check.mjs';
 import { fitArt, fitAll, frameAttr } from './art-fit.mjs';
 import { openFrameEditor } from './frame-editor.mjs';
 import { applyPersonal, pset, openPersonalize } from './personal.mjs';
+import { recordHp } from './battle-stats.mjs';
 
 const DESIGN_W = 1280;
 const DESIGN_H = 720;
@@ -1437,6 +1438,7 @@ export class Stage {
       // espera um instante: o tipo do dano (elemento) chega pelo socket de quem aplicou
       if (dhp) setTimeout(() => this.#popNumber(combat, actor, dhp, 'hp'), dhp < 0 ? 160 : 0);
       if (dhp < 0) this.#defDamaged(actor);
+      if (dhp) recordHp(combat, actor, dhp, (x) => x?.type === 'character');
       if (dmp) setTimeout(() => this.#popNumber(combat, actor, dmp, 'mp'), dhp ? 260 : 0);
     } catch (err) {
       warn('números', err);

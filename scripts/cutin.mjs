@@ -7,6 +7,8 @@ import { MODULE_ID, esc, num, setting, glitchName } from './util.mjs';
 import { reduceFx } from './settings.mjs';
 import * as FU from './fu.mjs';
 import { fitArt, frameAttr } from './art-fit.mjs';
+import { sfx } from './sfx.mjs';
+import { highlights, forget } from './battle-stats.mjs';
 
 const W = 1280;
 const H = 720;
@@ -23,6 +25,7 @@ export class CutIn {
     (document.getElementById('osc-root') ?? document.body).appendChild(layer);
     this.layer = layer;
     Hooks.on('updateCombat', (combat, changes) => this.#onCombat(combat, changes));
+    Hooks.on('deleteCombat', (combat) => this.#onEnd(combat));
     Hooks.on('createChatMessage', (msg) => this.#onMessage(msg));
   }
 
@@ -34,6 +37,11 @@ export class CutIn {
 
   /* ---------------- turnos ---------------- */
   static #onCombat(combat, changes) {
+    // 0.19.0: tela de ENCONTRO quando o combate começa (antes do primeiro cut-in de turno)
+    if (changes?.round === 1 && !this.#seen.has(`enc:${combat.id}`)) {
+      this.#seen.add(`enc:${combat.id}`);
+      if (!(combat.scene && canvas?.scene && combat.scene.id !== canvas.scene.id)) this.encounter(combat);
+    }
     const id = foundry.utils.getProperty(changes, 'system.activeCombatant');
     if (!id) return;
     if (combat.scene && canvas?.scene && combat.scene.id !== canvas.scene.id) return;
@@ -119,6 +127,41 @@ export class CutIn {
   /** Espera a fila de cut-ins (para animações de ataque não passarem por cima). */
   static idle() {
     return this.#queue;
+  }
+
+  /* ---------------- abertura e fim de combate (0.19.0) ---------------- */
+  static encounter(combat) {
+    if (setting('showCutIns') === false || setting('battleScreens') === false) return;
+    const counts = new Map();
+    for (const c of FU.foesOf(combat)) {
+      const n = (c.token?.name ?? c.name ?? c.actor?.name ?? '?').toUpperCase();
+      counts.set(n, (counts.get(n) ?? 0) + 1);
+    }
+    const foes = [...counts].map(([n, k]) => (k > 1 ? `${n} ×${k}` : n));
+    this.#busy++;
+    Hooks.callAll(`${MODULE_ID}.cutin`, true);
+    this.#enqueue(() => this.#show('encounter', { foes }));
+    this.#enqueue(async () => {
+      this.#busy = Math.max(0, this.#busy - 1);
+      if (!this.#busy) Hooks.callAll(`${MODULE_ID}.cutin`, false);
+    });
+  }
+
+  static #onEnd(combat) {
+    try {
+      if (!combat?.started && !(combat?.round > 0)) return forget(combat);
+      if (combat.scene && canvas?.scene && combat.scene.id !== canvas.scene.id) return forget(combat);
+      if (setting('showCutIns') === false || setting('battleScreens') === false) return forget(combat);
+      const down = (c) => !!c.isDefeated || FU.res(c.actor).hp.value <= 0;
+      const foes = FU.foesOf(combat).filter((c) => c.actor);
+      const party = FU.partyOf(combat).filter((c) => c.actor);
+      const outcome = foes.length && foes.every(down) ? 'win' : party.length && party.every(down) ? 'lose' : 'end';
+      const h = highlights(combat);
+      forget(combat);
+      this.#enqueue(() => this.#show('result', { outcome, rows: h.rows, round: combat.round, minutes: h.minutes }));
+    } catch (err) {
+      console.warn(`${MODULE_ID} | fim do combate`, err);
+    }
   }
 
   /* ---------------- crítico e fumble ---------------- */
@@ -234,6 +277,24 @@ export class CutIn {
           <span class="osc-ci-who">${esc(d.who)}</span><span class="osc-ci-sname osc-rgb">${esc(d.name)}</span>${d.kind ? `<span class="osc-ci-kick">${esc(d.kind)}</span>` : ''}
         </div></div></div>`;
     }
+    if (kind === 'encounter') {
+      return `<div class="osc-ci osc-ci-enc">
+        <div class="osc-ci-dim"></div>
+        <div class="osc-enc-bars">${Array.from({ length: 7 }, (_, i) => `<i style="--i:${i}"></i>`).join('')}</div>
+        <div class="osc-enc-band osc-band"></div>
+        <div class="osc-enc-title osc-rgb osc-jit">ENCONTRO</div>
+        <div class="osc-enc-sub">${d.foes.length ? esc(d.foes.slice(0, 5).join(' · ')) + (d.foes.length > 5 ? ' · …' : '') : 'INIMIGOS À FRENTE'}</div>${scan}</div>`;
+    }
+    if (kind === 'result') {
+      const title = { win: 'VITÓRIA', lose: 'DERROTA', end: 'FIM DO CONFLITO' }[d.outcome];
+      const rows = d.rows.map(([l, v]) => `<div class="osc-res-row"><small>${esc(l)}</small><b>${esc(v.name.toUpperCase())}</b><span>${v.value}</span></div>`).join('');
+      return `<div class="osc-ci osc-ci-res is-${d.outcome}">
+        <div class="osc-ci-dim"></div>
+        <div class="osc-res-band osc-band"></div>
+        <div class="osc-res-title osc-rgb osc-jit">${title}</div>
+        <div class="osc-res-sub">${d.round} RODADA${d.round === 1 ? '' : 'S'} · ${d.minutes} MIN</div>
+        ${rows ? `<div class="osc-res-list">${rows}</div>` : ''}${scan}</div>`;
+    }
     if (kind === 'crit') {
       return `<div class="osc-ci osc-ci-crit">
         <div class="osc-ci-flash"></div>
@@ -262,7 +323,8 @@ export class CutIn {
   static #show(kind, d) {
     if (!this.layer) return;
     const calm = reduceFx();
-    const dur = { hero: 2125, foe: 2125, short: 1375, skill: 1560, crit: 2300, fumble: 1625 }[kind] * (calm ? 0.65 : 1); // 20% mais lentos
+    const dur = { hero: 2125, foe: 2125, short: 1375, skill: 1560, crit: 2300, fumble: 1625, encounter: 2600, result: 5600 }[kind] * (calm ? 0.65 : 1); // 20% mais lentos
+    sfx({ hero: 'turn', foe: 'foe', short: 'short', skill: 'skill', crit: 'crit', fumble: 'fumble', encounter: 'encounter', result: d?.outcome === 'lose' ? 'defeat' : d?.outcome === 'win' ? 'victory' : 'short' }[kind]);
     this.#fit();
     const frame = this.layer.firstElementChild;
     frame.innerHTML = this.#html(kind, d);

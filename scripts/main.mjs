@@ -6,6 +6,8 @@ import { CutIn, pickArt, clearArt } from './cutin.mjs';
 import { BattleBg, pickBattleBg } from './battle-bg.mjs';
 import { FLAG_ART } from './fu.mjs';
 import { initAzureBridge, setAnchorProvider, azureCheck } from './azure-bridge.mjs';
+import { initScan, testScan } from './scan.mjs';
+import { bindUiSounds, sfx } from './sfx.mjs';
 
 Hooks.once('init', () => {
   registerSettings(() => Stage.refresh());
@@ -56,6 +58,8 @@ Hooks.once('ready', () => {
   setAnchorProvider((actor) => Stage.screenAnchor(actor));
   initAzureBridge();
   BattleBg.init();
+  initScan();
+  bindUiSounds(Stage.root);
   game.modules.get(MODULE_ID).api = {
     refresh: () => Stage.refresh(),
     /** Diagnóstico das animações do Azure Fabula */
@@ -67,10 +71,15 @@ Hooks.once('ready', () => {
     /** Testar um cut-in: api.testCutIn('hero' | 'foe' | 'short' | 'crit' | 'fumble') */
     testCutIn(kind = 'hero') {
       const c = game.combat?.combatant ?? game.combat?.combatants?.contents?.[0];
+      if (kind === 'encounter' && game.combat) return CutIn.encounter(game.combat);
       if (kind === 'crit' || kind === 'fumble') return CutIn.debug(kind);
       if (kind === 'skill') return CutIn.debugSkill();
       if (c) CutIn.play(kind, c);
     },
+    /** Testar a ficha do inimigo: api.scan(ator, resultado) */
+    scan: (actor, result) => testScan(actor, result),
+    /** Testar um som: api.sfx('confirm' | 'victory' | ...) */
+    sfx,
   };
   console.log(`${MODULE_ID} | pronto (tema: ${setting('theme')})`);
 });
