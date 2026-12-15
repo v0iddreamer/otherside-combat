@@ -1,0 +1,172 @@
+import { MODULE_ID, setting } from './util.mjs';
+import { registerSettings } from './settings.mjs';
+import { patchFaction, patchTargets } from './fu.mjs';
+import { Stage } from './stage.mjs';
+import { CutIn, pickArt, clearArt } from './cutin.mjs';
+import { BattleBg, pickBattleBg } from './battle-bg.mjs';
+import { FLAG_ART } from './fu.mjs';
+import { initAzureBridge, setAnchorProvider, azureCheck } from './azure-bridge.mjs';
+
+Hooks.once('init', () => {
+  registerSettings(() => Stage.refresh());
+  // clique direito no ator (barra lateral): escolher a arte do busto e do cut-in
+  for (const hook of ['getActorContextOptions', 'getActorDirectoryEntryContext']) {
+    Hooks.on(hook, (_app, options) => {
+      if (!Array.isArray(options)) return;
+      const actorOf = (li) => {
+        const el = li?.[0] ?? li;
+        const id = el?.dataset?.entryId ?? el?.dataset?.documentId;
+        return id ? game.actors.get(id) : null;
+      };
+      options.push(
+        {
+          label: 'Arte do busto e cut-in (Otherside)',
+          icon: '<i class="fa-solid fa-user-astronaut"></i>',
+          visible: (li) => !!actorOf(li)?.isOwner,
+          callback: (li) => pickArt(actorOf(li)),
+        },
+        {
+          label: 'Remover arte do cut-in',
+          icon: '<i class="fa-solid fa-user-xmark"></i>',
+          visible: (li) => !!actorOf(li)?.isOwner && !!actorOf(li)?.getFlag(MODULE_ID, FLAG_ART),
+          callback: (li) => clearArt(actorOf(li)),
+        },
+      );
+    });
+  }
+});
+
+Hooks.once('setup', () => {
+  patchFaction();
+});
+
+Hooks.once('ready', () => {
+  if (game.system.id !== 'projectfu') {
+    ui.notifications.warn('Otherside — Combate JRPG funciona só com o sistema Fabula Ultima (projectfu).');
+    return;
+  }
+  patchTargets();
+  quietTokenlessErrors();
+  hideTurnMarker();
+  hideFoundryTarget();
+  hideFoundryNumbers();
+  Hooks.on("canvasReady", hideFoundryNumbers);
+  Stage.init();
+  CutIn.init();
+  setAnchorProvider((actor) => Stage.screenAnchor(actor));
+  initAzureBridge();
+  BattleBg.init();
+  game.modules.get(MODULE_ID).api = {
+    refresh: () => Stage.refresh(),
+    /** Diagnóstico das animações do Azure Fabula */
+    azureCheck,
+    pickArt,
+    pickBattleBg: () => pickBattleBg(canvas?.scene),
+    /** Testar a animação de ataque: api.testFx(atorOrigem, atorAlvo) */
+    testFx: (a, b) => Stage.testFx(a, b),
+    /** Testar um cut-in: api.testCutIn('hero' | 'foe' | 'short' | 'crit' | 'fumble') */
+    testCutIn(kind = 'hero') {
+      const c = game.combat?.combatant ?? game.combat?.combatants?.contents?.[0];
+      if (kind === 'crit' || kind === 'fumble') return CutIn.debug(kind);
+      if (kind === 'skill') return CutIn.debugSkill();
+      if (c) CutIn.play(kind, c);
+    },
+  };
+  console.log(`${MODULE_ID} | pronto (tema: ${setting('theme')})`);
+});
+
+/**
+ * Heróis sem token: módulos de animação (ex.: fu-azure-compendia) procuram o token de quem age
+ * e soltam erros no console. O erro não quebra nada; aqui ele só deixa de poluir o console.
+ * A animação de ataque desses heróis é feita pelo próprio Otherside (do retrato até o alvo).
+ */
+function quietTokenlessErrors() {
+  window.addEventListener('unhandledrejection', (ev) => {
+    const stack = String(ev.reason?.stack ?? '');
+    if (!/fu-azure-compendia|azure-campaign/.test(stack)) return;
+    if (!/reading '(name|center|x|y|document|object|id|uuid)'/.test(String(ev.reason?.message ?? ''))) return;
+    // só o caso conhecido (início/fim de turno de herói sem token) é calado; o resto aparece
+    if (!/animateCombatEvent|clearTokenFilters|playResourcePreset|playStatusPreset|animateDefeat/.test(stack)) return;
+    ev.preventDefault();
+  });
+}
+
+/** Esconde o marcador de turno circular do Foundry; o Otherside desenha um brilho glitch no lugar. */
+function hideTurnMarker() {
+  const off = (token) => {
+    try {
+      if (setting('enabled') === false || setting('glowTurn') === false) return;
+      const m = token?.turnMarker;
+      if (m && m.visible) m.visible = false;
+    } catch (_e) {
+      /* nada */
+    }
+  };
+  Hooks.on('refreshToken', off);
+  Hooks.on('drawToken', off);
+  const all = () => canvas?.tokens?.placeables?.forEach(off);
+  Hooks.on('updateCombat', () => setTimeout(all, 50));
+  Hooks.on('canvasReady', all);
+  all();
+}
+
+/** Marcador de alvo do Foundry (setas e pontos): some; o Otherside desenha o dele. */
+function hideFoundryTarget() {
+  const T = CONFIG.Token?.objectClass ?? foundry.canvas?.placeables?.Token;
+  const proto = T?.prototype;
+  if (!proto || proto._oscTarget) return;
+  proto._oscTarget = true;
+  const wrap = (name) => {
+    const orig = proto[name];
+    if (typeof orig !== 'function') return;
+    proto[name] = function (...args) {
+      const out = orig.apply(this, args);
+      try {
+        if (setting('enabled') !== false && setting('hideFoundryTarget') !== false) {
+          for (const g of [this.targetArrows, this.targetPips]) {
+            if (g && typeof g.clear === 'function') g.clear();
+            else if (g) g.visible = false;
+          }
+        }
+      } catch (_e) {
+        /* nada */
+      }
+      return out;
+    };
+  };
+  wrap('_refreshTarget');
+  wrap('_drawTarget');
+  // borda laranja de token selecionado e setas de alvo: escondidas depois de cada refresh do token
+  const off = (token) => {
+    try {
+      if (setting('enabled') === false || setting('hideFoundryTarget') === false) return;
+      for (const k of ['border', 'targetArrows', 'targetPips']) {
+        const g = token?.[k];
+        if (g && 'visible' in g) g.visible = false;
+      }
+    } catch (_e) {
+      /* nada */
+    }
+  };
+  Hooks.on('refreshToken', off);
+  Hooks.on('controlToken', (t) => setTimeout(() => off(t), 0));
+  Hooks.on('targetToken', (_u, t) => setTimeout(() => off(t), 0));
+}
+
+/** Texto que sobe do token quando o FU aplica dano/cura: some em combate (o Otherside já mostra). */
+function hideFoundryNumbers() {
+  const iface = canvas?.interface;
+  const proto = iface ? Object.getPrototypeOf(iface) : null;
+  if (!proto?.createScrollingText || proto.createScrollingText._osc) return;
+  const orig = proto.createScrollingText;
+  const patched = function (origin, content, ...rest) {
+    try {
+      if (setting('enabled') !== false && setting('hideFoundryNumbers') !== false && game.combat?.started && /\d/.test(String(content ?? ''))) return null;
+    } catch (_e) {
+      /* nada */
+    }
+    return orig.call(this, origin, content, ...rest);
+  };
+  patched._osc = true;
+  proto.createScrollingText = patched;
+}
