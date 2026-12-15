@@ -3,7 +3,7 @@
  * então o jogador mexe à vontade sem mudar a tela do mestre, dos outros jogadores ou do OBS.
  * Painel: botão 🎨 PERSONALIZAR, com prévia ao vivo; SALVAR grava, CANCELAR volta como estava.
  */
-import { MODULE_ID, esc, setting } from './util.mjs';
+import { MODULE_ID, esc, setting, isStreamUser } from './util.mjs';
 import { THEMES } from './settings.mjs';
 
 export const FONTS = {
@@ -44,11 +44,29 @@ export const DEFAULTS = {
 
 let preview = null; // durante o painel: { p, s: { uiScale, bigText } }
 
+/** 0.21.0: o mestre publica a personalização dele (setting do mundo) para a tela da Transmissão. */
+export async function shareGmPersonal(p = null) {
+  if (!game.user.isGM) return;
+  const first = game.users.find((u) => u.isGM && u.active);
+  if (first && first.id !== game.user.id) return;
+  let mine = p;
+  try {
+    mine ??= game.settings.get(MODULE_ID, 'personal') ?? {};
+    const cur = game.settings.get(MODULE_ID, 'gmPersonal') ?? {};
+    if (JSON.stringify(cur) === JSON.stringify(mine)) return;
+    await game.settings.set(MODULE_ID, 'gmPersonal', foundry.utils.deepClone(mine));
+  } catch (_e) {
+    /* sem permissão ou antes do registro */
+  }
+}
+
 export function getPersonal() {
   if (preview) return preview.p;
   let saved = {};
   try {
     saved = game.settings.get(MODULE_ID, 'personal') ?? {};
+    // 0.21.0: o usuário Transmissão usa a personalização do mestre (tema, cores, fontes, cantos...)
+    if (isStreamUser() && setting('streamFollowsGm') !== false) saved = game.settings.get(MODULE_ID, 'gmPersonal') ?? {};
   } catch (_e) {
     /* antes do registro */
   }
@@ -146,7 +164,6 @@ export function openPersonalize(refresh) {
     <div class="osc-pz-body">
       <section><h4>TEMA</h4>
         <label><span>Tema</span><select data-k="theme">${opt('', `Igual ao da mesa (${(THEMES[tableTheme] ?? '').split(':')[0]})`, p.theme)}${Object.entries(THEMES).map(([id, d]) => opt(id, d.split(':')[0], p.theme)).join('')}</select></label>
-        <label class="osc-pz-chk"><input type="checkbox" data-k="heroColors"${p.heroColors !== false ? ' checked' : ''}> Usar a cor de cada herói na vez dele</label>
       </section>
       <section><h4>CORES</h4>
         ${colorRow('accent', 'Principal', p)}${colorRow('accent2', 'Secundária', p)}${colorRow('life', 'Vida (PV)', p)}${colorRow('mana', 'Mana (PM)', p)}
@@ -270,6 +287,7 @@ export function openPersonalize(refresh) {
       preview = null;
       el.remove();
       await game.settings.set(MODULE_ID, 'personal', keep);
+      if (game.user.isGM) await shareGmPersonal(keep);
       if (s.uiScale !== s0.uiScale) await game.settings.set(MODULE_ID, 'uiScale', s.uiScale);
       if (s.bigText !== s0.bigText) await game.settings.set(MODULE_ID, 'bigText', s.bigText);
       if (fx.reduceFx !== s0.reduceFx) await game.settings.set(MODULE_ID, 'reduceFx', fx.reduceFx);

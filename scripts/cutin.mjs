@@ -29,9 +29,28 @@ export class CutIn {
     Hooks.on('createChatMessage', (msg) => this.#onMessage(msg));
   }
 
-  static #fit() {
-    const s = Math.max(window.innerWidth / W, window.innerHeight / H);
+  /** Teste da tela de resultado: api.testCutIn('win' | 'lose' | 'end') */
+  static debugResult(outcome = 'win') {
+    const rows = [['MAIOR DANO', { name: 'Sorreio', value: 42 }], ['MAIS CURA', { name: 'Sussubean', value: 18 }], ['LINHA DE FRENTE', { name: 'Cain_13', value: 27 }]];
+    this.#enqueue(() => this.#show('result', { outcome, rows, round: 3, minutes: 12 }));
+  }
+
+  static #fit(kind = null) {
     const f = this.layer.firstElementChild;
+    // 0.21.0: ENCONTRO e FIM ficam inteiros e centrados na área visível do mapa (entre as barras do Foundry)
+    if (kind === 'encounter' || kind === 'result') {
+      const st = document.getElementById('osc-stage');
+      let r = st && !st.hidden ? st.getBoundingClientRect() : null;
+      if (!r || r.width < 200 || r.height < 200) r = { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
+      const s = Math.min(r.width / W, r.height / H);
+      f.style.left = `${r.left + r.width / 2}px`;
+      f.style.top = `${r.top + r.height / 2}px`;
+      f.style.transform = `translate(-50%, -50%) scale(${s})`;
+      return;
+    }
+    f.style.left = '';
+    f.style.top = '';
+    const s = Math.max(window.innerWidth / W, window.innerHeight / H);
     f.style.transform = `translate(-50%, -50%) scale(${s})`;
   }
 
@@ -277,23 +296,25 @@ export class CutIn {
           <span class="osc-ci-who">${esc(d.who)}</span><span class="osc-ci-sname osc-rgb">${esc(d.name)}</span>${d.kind ? `<span class="osc-ci-kick">${esc(d.kind)}</span>` : ''}
         </div></div></div>`;
     }
-    if (kind === 'encounter') {
-      return `<div class="osc-ci osc-ci-enc">
+    if (kind === 'encounter' || kind === 'result') {
+      // 0.21.0: uma tela de batalha só (mesma faixa, fonte e animação); muda o título, a cor e as linhas
+      const enc = kind === 'encounter';
+      const tone = enc ? 'enc' : d.outcome;
+      const kick = enc ? 'COMBATE' : { win: 'O COMBATE ACABOU', lose: 'O GRUPO CAIU', end: 'O COMBATE ACABOU' }[d.outcome];
+      const title = enc ? 'ENCONTRO' : { win: 'VITÓRIA', lose: 'DERROTA', end: 'FIM DO CONFLITO' }[d.outcome];
+      const sub = enc
+        ? (d.foes.length ? d.foes.slice(0, 4).join(' · ') + (d.foes.length > 4 ? ` · +${d.foes.length - 4}` : '') : 'INIMIGOS À FRENTE')
+        : `${d.round} RODADA${d.round === 1 ? '' : 'S'} · ${d.minutes} MIN`;
+      const rows = enc ? '' : d.rows.map(([l, v]) => `<div class="osc-bs-row"><small>${esc(l)}</small><b>${esc(v.name.toUpperCase())}</b><span>${v.value}</span></div>`).join('');
+      return `<div class="osc-ci osc-ci-bs is-${tone}${title.length > 9 ? ' is-long' : ''}">
         <div class="osc-ci-dim"></div>
-        <div class="osc-enc-bars">${Array.from({ length: 7 }, (_, i) => `<i style="--i:${i}"></i>`).join('')}</div>
-        <div class="osc-enc-band osc-band"></div>
-        <div class="osc-enc-title osc-rgb osc-jit">ENCONTRO</div>
-        <div class="osc-enc-sub">${d.foes.length ? esc(d.foes.slice(0, 5).join(' · ')) + (d.foes.length > 5 ? ' · …' : '') : 'INIMIGOS À FRENTE'}</div>${scan}</div>`;
-    }
-    if (kind === 'result') {
-      const title = { win: 'VITÓRIA', lose: 'DERROTA', end: 'FIM DO CONFLITO' }[d.outcome];
-      const rows = d.rows.map(([l, v]) => `<div class="osc-res-row"><small>${esc(l)}</small><b>${esc(v.name.toUpperCase())}</b><span>${v.value}</span></div>`).join('');
-      return `<div class="osc-ci osc-ci-res is-${d.outcome}">
-        <div class="osc-ci-dim"></div>
-        <div class="osc-res-band osc-band"></div>
-        <div class="osc-res-title osc-rgb osc-jit">${title}</div>
-        <div class="osc-res-sub">${d.round} RODADA${d.round === 1 ? '' : 'S'} · ${d.minutes} MIN</div>
-        ${rows ? `<div class="osc-res-list">${rows}</div>` : ''}${scan}</div>`;
+        <div class="osc-bs-bars">${Array.from({ length: 6 }, (_, i) => `<i style="--i:${i}"></i>`).join('')}</div>
+        <div class="osc-bs-mid">
+          <div class="osc-bs-band"><div class="osc-band"></div>
+            <div class="osc-bs-in"><div class="osc-bs-kick">${esc(kick)}</div><div class="osc-bs-title osc-rgb">${esc(title)}</div><div class="osc-bs-sub">${esc(sub)}</div></div>
+          <div class="osc-band"></div></div>
+          ${rows ? `<div class="osc-bs-list">${rows}</div>` : ''}
+        </div>${scan}</div>`;
     }
     if (kind === 'crit') {
       return `<div class="osc-ci osc-ci-crit">
@@ -325,7 +346,7 @@ export class CutIn {
     const calm = reduceFx();
     const dur = { hero: 2125, foe: 2125, short: 1375, skill: 1560, crit: 2300, fumble: 1625, encounter: 2600, result: 5600 }[kind] * (calm ? 0.65 : 1); // 20% mais lentos
     sfx({ hero: 'turn', foe: 'foe', short: 'short', skill: 'skill', crit: 'crit', fumble: 'fumble', encounter: 'encounter', result: d?.outcome === 'lose' ? 'defeat' : d?.outcome === 'win' ? 'victory' : 'short' }[kind]);
-    this.#fit();
+    this.#fit(kind);
     const frame = this.layer.firstElementChild;
     frame.innerHTML = this.#html(kind, d);
     this.layer.dataset.calm = calm ? '1' : '0';

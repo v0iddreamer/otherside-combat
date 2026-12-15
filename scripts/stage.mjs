@@ -7,7 +7,7 @@ import * as FU from './fu.mjs';
 import { pickBattleBg } from './battle-bg.mjs';
 import { pickArt, CutIn } from './cutin.mjs';
 import { azureActive } from './azure-bridge.mjs';
-import { applyHeroColor, pickHeroColor } from './hero-color.mjs';
+import { applyHeroColor, pickHeroColor, syncFoeColors } from './hero-color.mjs';
 import { Sync } from './sync.mjs';
 import { grayCanvas } from './foe-focus.mjs';
 import { GroupCheck } from './group-check.mjs';
@@ -83,6 +83,8 @@ export class Stage {
   static gm = { combatantId: null, openCat: null };
   static armed = null; // { id, until }: herói com o AGIR? esperando o segundo clique
   static #lastActive = undefined;
+  /** 0.21.0: o que o herói da vez acabou de fazer (resumo no lugar do PENSANDO…). */
+  static #lastAct = null;
   static layoutMode = false;
   static #layout = null; // { foes:{dx,dy}, hero:{dx,dy}, party:{dx,dy} } em px do palco
   static #drag = null;
@@ -177,6 +179,7 @@ export class Stage {
     }
     Hooks.on('createChatMessage', (msg) => this.#attackFx(msg));
     Hooks.on('createChatMessage', (msg) => this.#rememberTargets(msg));
+    Hooks.on('createChatMessage', (msg) => this.#recordAction(msg));
     Sync.init(() => this.refresh());
     Hooks.on('preUpdateActor', (actor) => this.#remember(actor));
     Hooks.on('updateActor', (actor, changes) => this.#onResource(actor, changes));
@@ -326,6 +329,7 @@ export class Stage {
     this.root.dataset.stream = stream ? '1' : '0';
     this.root.dataset.bigtext = pset('bigText') === false ? '0' : '1';
     applyPersonal(this.root); // escolhas de cada pessoa (tema, cores, fontes…) por cima das da mesa
+    syncFoeColors(this.root); // barras dos inimigos no tema da mesa (sem a cor do herói)
     // cut-in de turno tocando: comandos travados até ele terminar (animações não se sobrepõem)
     this.root.dataset.cutin = CutIn.busy ? '1' : '0';
 
@@ -371,6 +375,7 @@ export class Stage {
     // quem este usuário comanda
     if (this.#lastActive !== (active?.id ?? null)) {
       this.#lastActive = active?.id ?? null;
+      this.#lastAct = null;
       this.picking = null;
       FU.clearTargets();
       if (active && FU.isHero(active) && (active.actor.isOwner || game.user.isGM)) {
@@ -850,6 +855,71 @@ export class Stage {
     fitAll(el, '.osc-def-img');
   }
 
+  /** 0.21.0: guarda a ação do herói da vez (item, teste e resultado em cada alvo) para o resumo. */
+  static #recordAction(msg) {
+    try {
+      const combat = FU.activeCombat();
+      const active = combat ? FU.activeCombatant(combat) : null;
+      if (!active || !FU.isHero(active)) return;
+      if (msg.visible === false || (msg.blind && !game.user.isGM)) return;
+      const check = msg.getFlag?.('projectfu', 'Check');
+      const itemUuid = msg.getFlag?.('projectfu', 'Item');
+      if (!check && !itemUuid) return;
+      const item = itemUuid ? fromUuidSync(itemUuid) : null;
+      const actor = check?.actorUuid ? fromUuidSync(check.actorUuid) : (item?.parent ?? null);
+      if (actor && actor.uuid !== active.actor?.uuid && actor.id !== active.actor?.id) return;
+      const KIND = { weapon: 'ATAQUE', customWeapon: 'ATAQUE', basic: 'ATAQUE', spell: 'MAGIA', consumable: 'ITEM', skill: 'HABILIDADE', heroic: 'HABILIDADE HEROICA', miscAbility: 'HABILIDADE' };
+      const prev = this.#lastAct?.cid === active.id && Date.now() - this.#lastAct.t < 4000 ? this.#lastAct : null;
+      const act = prev ?? { cid: active.id, t: Date.now(), name: '', kind: '', total: null, crit: false, fumble: false, targets: [] };
+      act.t = Date.now();
+      if (item?.name) {
+        act.name = item.name;
+        act.kind = KIND[item.type] ?? act.kind;
+      }
+      if (check) {
+        act.total = Number.isFinite(Number(check.result)) ? Number(check.result) : act.total;
+        act.crit = !!check.critical;
+        act.fumble = !!check.fumble;
+        for (const t of check.additionalData?.targets ?? []) {
+          const a = t?.uuid ? fromUuidSync(t.uuid) : null;
+          const ta = a?.actor ?? a;
+          if (!ta) continue;
+          let row = act.targets.find((x) => x.uuid === ta.uuid);
+          if (!row) act.targets.push((row = { uuid: ta.uuid, name: ta.name, result: null, hp: 0 }));
+          if (t.result === 'hit' || t.result === 'miss') row.result = t.result;
+        }
+      }
+      if (!act.name && !act.targets.length) return;
+      this.#lastAct = act;
+      this.refresh();
+    } catch (err) {
+      warn('resumo', err);
+    }
+  }
+
+  /** Dano ou cura que chegou logo depois da ação entra no resumo. */
+  static #actHp(actor, dhp) {
+    const act = this.#lastAct;
+    if (!act || Date.now() - act.t > 25000) return;
+    let row = act.targets.find((x) => x.uuid === actor.uuid);
+    if (!row) act.targets.push((row = { uuid: actor.uuid, name: actor.name, result: null, hp: 0 }));
+    row.hp += dhp;
+    this.refresh();
+  }
+
+  static #actHtml(name, act) {
+    const head = act.crit ? 'CRÍTICO!' : act.fumble ? 'FALHA CRÍTICA' : 'AGIU';
+    const what = [act.kind, act.name].filter(Boolean).join(' · ') || 'AÇÃO';
+    const rows = act.targets.slice(0, 4).map((t) => {
+      const res = t.result === 'miss' ? '<b class="is-miss">ESQUIVOU</b>' : t.result === 'hit' ? `<b class="is-hit">${act.crit ? 'CRÍTICO' : 'ACERTO'}</b>` : '';
+      const hp = t.hp < 0 ? `<b class="is-dmg">${t.hp} PV</b>` : t.hp > 0 ? `<b class="is-heal">+${t.hp} PV</b>` : '';
+      return `<span class="osc-watch-row"><span>${esc(t.name.toUpperCase())}</span>${res}${hp}</span>`;
+    });
+    if (!rows.length && act.total != null) rows.push(`<span class="osc-watch-row"><span>RESULTADO</span><b>${act.total}</b></span>`);
+    const more = act.targets.length > 4 ? `<span class="osc-watch-row"><span>+${act.targets.length - 4} ALVOS</span></span>` : '';
+    return `<span class="osc-watch-who">${esc(name)} · ${head}</span><span class="osc-watch-what">${esc(what.toUpperCase())}</span>${rows.length ? `<span class="osc-watch-rows">${rows.join('')}${more}</span>` : ''}`;
+  }
+
   /** Faixa "FULANO ESTÁ ESCOLHENDO…" para quem está assistindo. */
   static #renderWatch(hero, remote) {
     const el = this.els.watch;
@@ -859,6 +929,15 @@ export class Stage {
       return;
     }
     const name = (hero.token?.name ?? hero.actor.name).toUpperCase();
+    const act = this.#lastAct;
+    const choosing = !!(remote?.picking || remote?.item || remote?.cat);
+    if (act && act.cid === hero.id && !choosing) {
+      el.hidden = false;
+      el.classList.add('is-done');
+      this.#set(el, this.#actHtml(name, act));
+      return;
+    }
+    el.classList.remove('is-done');
     let what = 'PENSANDO…';
     if (remote?.picking) what = `ESCOLHENDO ALVO · ${remote.label ?? ''}`;
     else if (remote?.item) what = `${CATS[remote.cat]?.label ?? ''} · ${remote.item}`;
@@ -1053,15 +1132,15 @@ export class Stage {
       e.gm.hidden = true;
       return;
     }
-    // criatura da vez, ou o token hostil que o mestre selecionou
-    const ctl = canvas?.tokens?.controlled?.[0];
-    const fromToken = ctl ? combat.combatants.find((c) => c.tokenId === ctl.id && !FU.isHero(c)) : null;
-    if (fromToken && fromToken.id !== this.gm.combatantId) this.gm = { combatantId: fromToken.id, openCat: null };
-    const c = combat.combatants.get(this.gm.combatantId);
+    // 0.21.0 (Luan): o menu só aparece para a criatura que está agindo, depois do INICIAR TURNO (▶ AGIR sob o token).
+    // Token selecionado ou fim do turno de um herói não abrem mais o painel de ninguém.
     const active = FU.activeCombatant(combat);
-    // travado na vez dos heróis: só aparece com a criatura agindo, ou na vez dos inimigos
-    const foesTurn = FU.currentSide(combat) === FU.HOSTILE;
-    const allowed = c && !FU.isHero(c) && (c.id === active?.id || (!active && foesTurn && !!fromToken));
+    // fechou no ✕? selecionar o token da criatura que está agindo abre de novo
+    const ctl = canvas?.tokens?.controlled?.[0];
+    if (ctl && active && active.tokenId === ctl.id && this.gm.closedId === active.id) this.gm.closedId = null;
+    if (active && !FU.isHero(active) && this.gm.combatantId !== active.id && this.gm.closedId !== active.id) this.gm = { combatantId: active.id, openCat: null };
+    const c = combat.combatants.get(this.gm.combatantId);
+    const allowed = !!c && !!active && !FU.isHero(c) && c.id === active.id;
     if (!allowed) {
       e.gm.hidden = true;
       this.#set(e.gm, '');
@@ -1453,6 +1532,7 @@ export class Stage {
       if (dhp) setTimeout(() => this.#popNumber(combat, actor, dhp, 'hp'), dhp < 0 ? 160 : 0);
       if (dhp < 0) this.#defDamaged(actor);
       if (dhp) recordHp(combat, actor, dhp, (x) => x?.type === 'character');
+      if (dhp) this.#actHp(actor, dhp);
       if (dmp) setTimeout(() => this.#popNumber(combat, actor, dmp, 'mp'), dhp ? 260 : 0);
     } catch (err) {
       warn('números', err);
@@ -1580,6 +1660,11 @@ export class Stage {
       for (const r of [el.getBoundingClientRect(), ...kids.map((c) => c.getBoundingClientRect())]) {
         if (!(r.width > 0 && r.height > 0)) continue;
         const b = { x: (r.left - sr.left) / s - dx, y: (r.top - sr.top) / s - dy, w: r.width / s, h: r.height / s };
+        // o que vaza pela esquerda é só sangria visual: nunca empurra o bloco para dentro
+        if (b.x < 0) {
+          b.w += b.x;
+          b.x = 0;
+        }
         const x1 = Math.min(box.x, b.x);
         const y1 = Math.min(box.y, b.y);
         const x2 = Math.max(box.x + box.w, b.x + b.w);
@@ -1845,7 +1930,7 @@ export class Stage {
           this.gm.openCat = this.gm.openCat === b.dataset.cat ? null : b.dataset.cat;
           return this.refresh();
         case 'gmclose':
-          this.gm = { combatantId: null, openCat: null };
+          this.gm = { combatantId: null, openCat: null, closedId: this.gm.combatantId };
           this.picking = null;
           canvas?.tokens?.releaseAll?.();
           return this.refresh();

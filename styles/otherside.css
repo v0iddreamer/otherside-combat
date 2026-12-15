@@ -1461,3 +1461,101 @@ body.osc-stream-user .osc-stream-exit { display: none !important; }
 /* fora da transmissão o corte do glitch é mais leve e mais raro */
 @keyframes osc-jit-soft { 0%, 94%, 100% { transform: none; clip-path: none; } 95% { transform: translate(-3px, 0); clip-path: inset(0 0 45% 0); } 97% { transform: translate(3px, 0); clip-path: inset(45% 0 0 0); } }
 #osc-root[data-glitch="1"]:not([data-calm="1"]) .osc-foe-name.osc-jit { animation-name: osc-jit-soft; }
+
+/* ================================================================== */
+/* 0.21.0 · Barras dos inimigos no tema do mestre + caixa atrás         */
+/* --foe-a / --foe-b = cores do tema (sem a cor do herói da vez),       */
+/* escritas pelo syncFoeColors() em hero-color.mjs. A patente continua  */
+/* no formato da barra e da placa; a cor vem do tema.                    */
+/* ================================================================== */
+#osc-root { --foe-a: var(--accent); --foe-b: var(--rgb-b, var(--halo)); }
+#osc-root .osc-foe.t-soldier { --c: color-mix(in srgb, var(--ink) 80%, var(--foe-b)); --c2: color-mix(in srgb, var(--muted) 70%, var(--foe-b)); }
+#osc-root .osc-foe.t-elite { --c: var(--foe-b); --c2: color-mix(in srgb, var(--foe-b) 60%, var(--ink)); }
+#osc-root .osc-foe.t-champion { --c: color-mix(in srgb, var(--foe-a) 50%, var(--foe-b)); --c2: color-mix(in srgb, var(--foe-a) 50%, #000); }
+#osc-root .osc-foe.t-minor { --c: var(--foe-a); --c2: color-mix(in srgb, var(--foe-a) 60%, #000); }
+#osc-root .osc-foe.t-major { --c: var(--foe-a); --c2: color-mix(in srgb, var(--foe-a) 55%, #000); }
+#osc-root .osc-foe.t-supreme { --c: color-mix(in srgb, var(--foe-a) 55%, var(--foe-b)); --c2: var(--foe-b); }
+
+#osc-root .osc-foe.t-elite .osc-seg { background: color-mix(in srgb, var(--c) 16%, transparent); }
+#osc-root .osc-foe.t-elite .osc-seg i { background: linear-gradient(180deg, color-mix(in srgb, var(--c) 45%, #fff) 0 35%, var(--c) 35%); box-shadow: 0 0 10px var(--c); }
+#osc-root .osc-foe.t-champion .osc-seg i { background: linear-gradient(180deg, color-mix(in srgb, var(--c) 45%, #fff) 0 30%, var(--c) 30%); }
+#osc-root .osc-foe.t-minor .osc-seg { background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--c) 25%, transparent) 0 6px, rgba(0, 0, 0, .3) 6px 12px); }
+#osc-root[data-stream="1"] .osc-foe.t-minor .osc-seg { background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--c) 25%, transparent) 0 9px, rgba(0, 0, 0, .3) 9px 18px); }
+#osc-root .osc-foe.t-minor .osc-seg i { background: linear-gradient(90deg, var(--c2), var(--c) 60%, color-mix(in srgb, var(--c) 55%, #fff)); }
+#osc-root .osc-foe.t-major .osc-seg { background: color-mix(in srgb, var(--c) 16%, transparent); }
+#osc-root .osc-foe.t-major .osc-seg i { background: linear-gradient(180deg, color-mix(in srgb, var(--c) 45%, #fff) 0 25%, var(--c) 25% 80%, var(--c2) 80%); }
+#osc-root .osc-foe.t-supreme .osc-foe-plate { box-shadow: -5px 0 0 0 var(--foe-a), 5px 0 0 0 var(--foe-b), 0 0 30px color-mix(in srgb, var(--c) 70%, transparent);
+  background: radial-gradient(120% 140% at 0 0, color-mix(in srgb, var(--c) 35%, transparent), transparent 60%), var(--panel-a); }
+#osc-root .osc-foe.t-supreme .osc-foe-bar { box-shadow: -3px 0 0 var(--foe-a), 3px 0 0 var(--foe-b); }
+#osc-root .osc-foe.t-supreme .osc-seg { background: color-mix(in srgb, var(--c) 15%, transparent); }
+#osc-root .osc-foe.t-supreme .osc-seg i { background: linear-gradient(90deg, var(--foe-b), var(--c) 50%, var(--foe-a)); }
+#osc-root .osc-foe.t-major .osc-foe-plate { animation-name: osc-vglow2; }
+#osc-root .osc-foe.t-supreme .osc-foe-plate { animation-name: osc-sglow2; }
+@keyframes osc-vglow2 { 0%, 100% { box-shadow: 0 0 0 2px var(--ink-dark), 0 0 8px var(--c); } 50% { box-shadow: 0 0 0 2px var(--ink-dark), 0 0 26px var(--c); } }
+@keyframes osc-sglow2 { 0%, 100% { filter: drop-shadow(0 0 4px var(--c)); } 50% { filter: drop-shadow(0 0 16px var(--c)); } }
+#osc-root .osc-foe.is-big .osc-foe-badge { color: var(--c); }
+
+/* caixa atrás das barras (como o card dos heróis): leitura em qualquer fundo */
+#osc-root .osc-foe-row { width: max-content; padding: 6px 14px 7px 12px; background: var(--panel-a); border-left: 4px solid var(--foe-a);
+  box-shadow: 3px 3px 0 var(--ink-dark); clip-path: polygon(0 0, 100% 0, calc(100% - 10px) 100%, 0 100%); }
+#osc-root .osc-minis { width: max-content; padding: 8px 18px 9px 12px; background: var(--panel-a); border-left: 4px solid var(--foe-b);
+  box-shadow: 3px 3px 0 var(--ink-dark); clip-path: polygon(0 0, 100% 0, calc(100% - 12px) 100%, 0 100%); }
+#osc-root .osc-foe.is-small { transform: none; }
+
+/* 0.21.0 · resumo da ação no lugar do PENSANDO… */
+.osc-watch.is-done .osc-watch-who::after { content: none; }
+.osc-watch-rows { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; }
+.osc-watch-row { display: flex; align-items: baseline; gap: 10px; font-family: var(--f-px); font-size: 15px; letter-spacing: 1px; color: var(--ink); }
+.osc-watch-row b { font-weight: 700; letter-spacing: 2px; }
+.osc-watch-row b.is-hit { color: var(--accent); }
+.osc-watch-row b.is-miss { color: var(--muted); }
+.osc-watch-row b.is-dmg { color: var(--life, #ff5a8a); }
+.osc-watch-row b.is-heal { color: #6dffb0; }
+#osc-root:is([data-stream="1"], [data-bigtext="1"]) .osc-watch-row { font-size: 19px; }
+.osc-watch.is-done { animation: osc-watch-in .35s ease-out both; }
+@keyframes osc-watch-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* ================================================================== */
+/* 0.21.0 · ENCONTRO / VITÓRIA / DERROTA / FIM: uma tela de batalha só   */
+/* tudo dentro da faixa (gira junto), centrado na área visível do mapa   */
+/* ================================================================== */
+.osc-ci-bs { overflow: visible; --bs: var(--accent); --bs2: var(--rgb-b, var(--halo)); }
+.osc-ci-bs.is-lose { --bs: #ff2a3a; --bs2: #7a0a14; }
+.osc-ci-bs.is-end { --bs: var(--rgb-b, var(--halo)); --bs2: var(--accent); }
+.osc-ci-bs .osc-ci-dim { inset: -1200px; }
+.osc-ci-bs .osc-ci-scan { inset: -1200px; }
+.osc-bs-bars { inset: 0 -1200px; }
+.osc-bs-bars i { position: absolute; left: 0; right: 0; height: 30px; top: calc(70px + var(--i) * 110px); background: var(--bs); opacity: 0; mix-blend-mode: screen; }
+.osc-bs-bars i:nth-child(even) { background: var(--bs2); height: 10px; }
+.osc-bs-mid { left: 0; right: 0; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; align-items: center; gap: 26px; }
+.osc-bs-band { position: relative; width: 4000px; display: flex; flex-direction: column; transform: rotate(calc(var(--rot) * -3deg));
+  background: linear-gradient(90deg, color-mix(in srgb, var(--panel) 92%, transparent), var(--panel) 30% 70%, color-mix(in srgb, var(--panel) 92%, transparent));
+  box-shadow: 0 0 46px var(--bs), inset 0 0 0 0 transparent; border-top: 3px solid var(--bs); border-bottom: 3px solid var(--bs); }
+.osc-bs-band > .osc-band { height: 10px; }
+.osc-ci-bs.is-lose .osc-bs-band > .osc-band { background: repeating-linear-gradient(90deg, #ff2a3a 0 14px, #2a0508 14px 22px); }
+.osc-bs-in { width: 1280px; margin: 0 auto; padding: 14px 40px 18px; display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
+.osc-bs-kick { font-family: var(--f-px); font-size: 22px; letter-spacing: 10px; color: var(--bs); text-shadow: 0 2px 0 var(--ink-dark); }
+.osc-bs-title { font-family: var(--f-title); font-size: 150px; line-height: .95; letter-spacing: 14px; color: #fff; white-space: nowrap; -webkit-text-stroke: 4px var(--ink-dark); paint-order: stroke fill; }
+.osc-ci-bs.is-long .osc-bs-title { font-size: 112px; letter-spacing: 8px; }
+.osc-bs-sub { max-width: 1160px; font-family: var(--f-px); font-size: 28px; letter-spacing: 6px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 3px 0 var(--ink-dark); }
+.osc-bs-list { width: 620px; display: flex; flex-direction: column; gap: 8px; }
+.osc-bs-row { display: grid; grid-template-columns: 190px 1fr auto; align-items: center; gap: 14px; padding: 8px 18px; background: var(--panel-a); border-left: 6px solid var(--bs); box-shadow: 4px 4px 0 var(--ink-dark); }
+.osc-bs-row small { font-family: var(--f-px); font-size: 17px; letter-spacing: 3px; color: var(--bs); }
+.osc-bs-row b { font-family: var(--f-title); font-weight: 400; font-size: 28px; letter-spacing: 2px; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.osc-bs-row span { font-family: var(--f-title); font-size: 32px; color: var(--bs); }
+
+.osc-ci-bs.is-play .osc-bs-bars i { animation: osc-enc-bar .5s steps(3) both; animation-delay: calc(var(--i) * 45ms); }
+.osc-ci-bs.is-play .osc-bs-band { animation: osc-bs-band .5s cubic-bezier(.2, .8, .2, 1) .15s both, osc-bs-out .35s ease-in calc(var(--d) - .35s) both; }
+.osc-ci-bs.is-play .osc-bs-title { animation: osc-enc-title calc(var(--d) * .8) cubic-bezier(.2, .8, .2, 1) both; }
+.osc-ci-bs.is-play .osc-bs-kick, .osc-ci-bs.is-play .osc-bs-sub { animation: osc-enc-sub calc(var(--d) * .8) ease-out both; }
+.osc-ci-bs.is-play .osc-bs-list { animation: osc-bs-out .35s ease-in calc(var(--d) - .35s) both; }
+.osc-ci-bs.is-play .osc-bs-row { animation: osc-res-row .45s cubic-bezier(.2, .8, .2, 1) both; }
+.osc-ci-bs.is-play .osc-bs-row:nth-child(1) { animation-delay: .9s; }
+.osc-ci-bs.is-play .osc-bs-row:nth-child(2) { animation-delay: 1.1s; }
+.osc-ci-bs.is-play .osc-bs-row:nth-child(3) { animation-delay: 1.3s; }
+@keyframes osc-bs-band { from { clip-path: inset(0 50% 0 50%); } to { clip-path: inset(0 0 0 0); } }
+@keyframes osc-bs-out { to { opacity: 0; } }
+#osc-cutin[data-calm="1"] :is(.osc-bs-title, .osc-bs-bars i) { animation-name: osc-enc-sub !important; }
+#osc-root[data-glitch="0"] ~ #osc-cutin .osc-bs-title { text-shadow: none; }
+.osc-ci-bs.is-play, #osc-cutin[data-calm="1"] .osc-ci-bs.is-play { animation: osc-bs-life var(--d) linear both; }
+@keyframes osc-bs-life { 0% { opacity: 0; } 6% { opacity: 1; } 92% { opacity: 1; } 100% { opacity: 0; } }

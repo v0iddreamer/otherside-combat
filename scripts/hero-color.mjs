@@ -4,7 +4,6 @@
  * A cor fica guardada no ator (flag), então vale para todo mundo e em todas as sessões.
  */
 import { MODULE_ID, esc, setting } from './util.mjs';
-import { getPersonal } from './personal.mjs';
 
 export const FLAG_COLOR = 'color';
 
@@ -45,7 +44,8 @@ let current = null;
 /** Aplica (ou tira) a cor do herói da vez no #osc-root. */
 export function applyHeroColor(root, actor) {
   if (!root) return;
-  const on = setting('heroColors') !== false && getPersonal().heroColors !== false;
+  // 0.21.0 (Luan): a cor do herói é da mesa e aparece igual para todos; só o tema é pessoal
+  const on = setting('heroColors') !== false;
   const hex = on && actor ? colorOf(actor) : null;
   if (hex === current) return;
   current = hex;
@@ -94,4 +94,25 @@ export async function pickHeroColor(actor) {
   });
   if (res === '') return actor.unsetFlag(MODULE_ID, FLAG_COLOR);
   if (typeof res === 'string' && /^#[0-9a-f]{6}$/i.test(res)) return actor.setFlag(MODULE_ID, FLAG_COLOR, res.toLowerCase());
+}
+
+/**
+ * 0.21.0: cores do tema da mesa SEM a cor do herói da vez (--foe-a/--foe-b), para as barras dos inimigos
+ * seguirem o tema do mestre mesmo quando a interface troca para a cor de um herói.
+ */
+let foeKey = '';
+export function syncFoeColors(root) {
+  if (!root) return;
+  const st = root.style;
+  const keep = VARS.map((v) => [v, st.getPropertyValue(v)]);
+  for (const [v] of keep) st.removeProperty(v);
+  const cs = getComputedStyle(root);
+  const a = cs.getPropertyValue('--accent').trim();
+  const b = (cs.getPropertyValue('--rgb-b').trim() || cs.getPropertyValue('--halo').trim());
+  for (const [v, val] of keep) if (val) st.setProperty(v, val);
+  const key = `${a}|${b}`;
+  if (key === foeKey && st.getPropertyValue('--foe-a')) return;
+  foeKey = key;
+  if (a) st.setProperty('--foe-a', a);
+  if (b) st.setProperty('--foe-b', b);
 }

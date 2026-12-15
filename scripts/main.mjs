@@ -9,9 +9,14 @@ import { initAzureBridge, setAnchorProvider, azureCheck } from './azure-bridge.m
 import { initScan, testScan } from './scan.mjs';
 import { bindUiSounds, sfx } from './sfx.mjs';
 import { registerBroadcastSettings, initBroadcast } from './broadcast.mjs';
+import { shareGmPersonal } from './personal.mjs';
+import { initFoeIdle, updateFoeIdle } from './foe-idle.mjs';
 
 Hooks.once('init', () => {
-  registerSettings(() => Stage.refresh());
+  registerSettings(() => {
+    Stage.refresh();
+    updateFoeIdle();
+  });
   // clique direito no ator (barra lateral): escolher a arte do busto e do cut-in
   for (const hook of ['getActorContextOptions', 'getActorDirectoryEntryContext']) {
     Hooks.on(hook, (_app, options) => {
@@ -63,6 +68,8 @@ Hooks.once('ready', () => {
   BattleBg.init();
   initScan();
   initBroadcast();
+  shareGmPersonal();
+  initFoeIdle();
   bindUiSounds(Stage.root);
   game.modules.get(MODULE_ID).api = {
     refresh: () => Stage.refresh(),
@@ -72,11 +79,12 @@ Hooks.once('ready', () => {
     pickBattleBg: () => pickBattleBg(canvas?.scene),
     /** Testar a animação de ataque: api.testFx(atorOrigem, atorAlvo) */
     testFx: (a, b) => Stage.testFx(a, b),
-    /** Testar um cut-in: api.testCutIn('hero' | 'foe' | 'short' | 'crit' | 'fumble') */
+    /** Testar um cut-in: api.testCutIn('hero' | 'foe' | 'short' | 'crit' | 'fumble' | 'encounter' | 'win' | 'lose' | 'end') */
     testCutIn(kind = 'hero') {
       const c = game.combat?.combatant ?? game.combat?.combatants?.contents?.[0];
       if (kind === 'encounter' && game.combat) return CutIn.encounter(game.combat);
       if (kind === 'crit' || kind === 'fumble') return CutIn.debug(kind);
+      if (kind === 'win' || kind === 'lose' || kind === 'end') return CutIn.debugResult(kind);
       if (kind === 'skill') return CutIn.debugSkill();
       if (c) CutIn.play(kind, c);
     },
