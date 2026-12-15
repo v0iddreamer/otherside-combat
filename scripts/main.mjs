@@ -16,6 +16,7 @@ Hooks.once('init', () => {
   registerSettings(() => {
     Stage.refresh();
     updateFoeIdle();
+    if (game.ready && game.user?.isGM) shareGmPersonal();
   });
   // clique direito no ator (barra lateral): escolher a arte do busto e do cut-in
   for (const hook of ['getActorContextOptions', 'getActorDirectoryEntryContext']) {

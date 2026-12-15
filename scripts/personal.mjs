@@ -51,7 +51,7 @@ export async function shareGmPersonal(p = null) {
   if (first && first.id !== game.user.id) return;
   let mine = p;
   try {
-    mine ??= game.settings.get(MODULE_ID, 'personal') ?? {};
+    mine = { ...(mine ?? game.settings.get(MODULE_ID, 'personal') ?? {}), _uiScale: Number(setting('uiScale')) || 100, _bigText: setting('bigText') !== false };
     const cur = game.settings.get(MODULE_ID, 'gmPersonal') ?? {};
     if (JSON.stringify(cur) === JSON.stringify(mine)) return;
     await game.settings.set(MODULE_ID, 'gmPersonal', foundry.utils.deepClone(mine));
@@ -76,6 +76,12 @@ export function getPersonal() {
 /** setting() que respeita a prévia do painel (tamanho e texto grande). */
 export function pset(key) {
   if (preview && key in preview.s) return preview.s[key];
+  // 0.21.2: a Transmissão usa também o tamanho e o texto grande do mestre (fica idêntica à tela dele)
+  if ((key === 'uiScale' || key === 'bigText') && isStreamUser() && setting('streamFollowsGm') !== false) {
+    const g = setting('gmPersonal') ?? {};
+    const v = key === 'uiScale' ? g._uiScale : g._bigText;
+    if (v !== undefined) return v;
+  }
   return setting(key);
 }
 
@@ -287,10 +293,10 @@ export function openPersonalize(refresh) {
       preview = null;
       el.remove();
       await game.settings.set(MODULE_ID, 'personal', keep);
-      if (game.user.isGM) await shareGmPersonal(keep);
       if (s.uiScale !== s0.uiScale) await game.settings.set(MODULE_ID, 'uiScale', s.uiScale);
       if (s.bigText !== s0.bigText) await game.settings.set(MODULE_ID, 'bigText', s.bigText);
       if (fx.reduceFx !== s0.reduceFx) await game.settings.set(MODULE_ID, 'reduceFx', fx.reduceFx);
+      if (game.user.isGM) await shareGmPersonal(keep);
       if (fx.showCutIns !== s0.showCutIns) await game.settings.set(MODULE_ID, 'showCutIns', fx.showCutIns);
       if (fx.sfxVolume !== s0.sfxVolume) await game.settings.set(MODULE_ID, 'sfxVolume', fx.sfxVolume);
       lastKey = '';
