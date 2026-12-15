@@ -1,9 +1,9 @@
-# Publica uma versão: ao enviar uma tag vX.Y.Z, monta o zip e cria a release com module.json + zip.
+# Publica uma versão: ao publicar uma release vX.Y.Z, monta o zip e anexa module.json + zip.
 # O Foundry lê releases/latest/download/module.json para saber se há atualização.
 name: Release
 on:
-  push:
-    tags: ['v*']
+  release:
+    types: [published]
 permissions:
   contents: write
 jobs:
@@ -11,17 +11,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name }}
       - name: Conferir versão
         run: |
-          V="${GITHUB_REF_NAME#v}"
+          V="${{ github.event.release.tag_name }}"; V="${V#v}"
           test "$(jq -r .version module.json)" = "$V" || { echo "module.json não está na versão $V"; exit 1; }
       - name: Montar zip
         run: |
           mkdir -p dist/otherside-combat
           cp -r module.json README.md scripts styles fonts dist/otherside-combat/
           cd dist && zip -qr otherside-combat.zip otherside-combat
-      - uses: softprops/action-gh-release@v2
-        with:
-          files: |
-            module.json
-            dist/otherside-combat.zip
+      - name: Anexar à release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.release.tag_name }}" module.json dist/otherside-combat.zip --clobber
