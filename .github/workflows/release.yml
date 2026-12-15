@@ -1,9 +1,11 @@
-# Publica uma versão: ao publicar uma release vX.Y.Z, monta o zip e anexa module.json + zip.
-# O Foundry lê releases/latest/download/module.json para saber se há atualização.
+# Publica sozinho: quando o module.json chega na main com uma versão nova, monta o zip e cria a release vX.Y.Z
+# com module.json + otherside-combat.zip. O Foundry lê releases/latest/download/module.json para saber se há atualização.
 name: Release
 on:
-  release:
-    types: [published]
+  push:
+    branches: [main]
+    paths: ['module.json']
+  workflow_dispatch:
 permissions:
   contents: write
 jobs:
@@ -11,18 +13,25 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.release.tag_name }}
-      - name: Conferir versão
+      - name: Versão
+        id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          V="${{ github.event.release.tag_name }}"; V="${V#v}"
-          test "$(jq -r .version module.json)" = "$V" || { echo "module.json não está na versão $V"; exit 1; }
+          V="$(jq -r .version module.json)"
+          echo "tag=v$V" >> "$GITHUB_OUTPUT"
+          if gh release view "v$V" >/dev/null 2>&1; then echo "skip=1" >> "$GITHUB_OUTPUT"; echo "v$V já publicada"; fi
       - name: Montar zip
+        if: steps.v.outputs.skip != '1'
         run: |
           mkdir -p dist/otherside-combat
           cp -r module.json README.md scripts styles fonts dist/otherside-combat/
           cd dist && zip -qr otherside-combat.zip otherside-combat
-      - name: Anexar à release
+      - name: Publicar release
+        if: steps.v.outputs.skip != '1'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ github.event.release.tag_name }}" module.json dist/otherside-combat.zip --clobber
+        run: |
+          V="${{ steps.v.outputs.tag }}"; V="${V#v}"
+          NOTES="$(grep -m1 "^- $V:" README.md || echo 'Nova versão do Otherside.')"
+          gh release create "${{ steps.v.outputs.tag }}" module.json dist/otherside-combat.zip --target "$GITHUB_SHA" --title "Otherside ${{ steps.v.outputs.tag }}" --notes "$NOTES"
