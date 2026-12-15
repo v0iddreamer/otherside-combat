@@ -41,6 +41,7 @@ export function registerSettings(onChange) {
   world('drawSkipLast', 'Sorteio de alvo: pular o último atacado', 'Na vez da criatura, o sorteio evita repetir o herói que ela atacou por último (se houver outro).', Boolean, true);
   world('hideFoundryTarget', 'Esconder marcações do Foundry nos tokens', 'Tira as setas de alvo e a borda laranja de token selecionado; fica só a marcação do Otherside.', Boolean, true);
   world('hideFoundryNumbers', 'Esconder números de dano/cura do Foundry', 'Em combate, tira o texto grande que sobe do token (ex.: "15 hp"); ficam só os números do Otherside.', Boolean, true);
+  world('tokenLabels', 'Nome e barra embaixo dos tokens', 'Mostra o nome, a patente e (para o mestre) a barra de vida embaixo de cada criatura no mapa. Desligado por padrão para não quebrar a imersão.', Boolean, false);
   world('autoFrame', 'Enquadrar retratos automaticamente', 'Corta a sobra transparente em volta da arte (ex.: arte de token) para o personagem ocupar o quadro do retrato. Desligue para usar a imagem como está.', Boolean, true);
   world('battleScreens', 'Telas de ENCONTRO e VITÓRIA/DERROTA', 'Abertura com glitch quando o combate começa e tela de resultado com os destaques da luta quando ele termina.', Boolean, true);
   world('scanCard', 'Ficha do inimigo ao Estudar', 'Depois de um Estudar, todos veem um cartão com o que o resultado revelou (PV, afinidades, traços, ataques).', Boolean, true);

@@ -18,7 +18,7 @@ import { recordHp } from './battle-stats.mjs';
 
 const DESIGN_W = 1280;
 const DESIGN_H = 720;
-const STREAM_SCALE = 0.9; // modo transmissão: o palco fica 12% maior que na mesa
+const STREAM_SCALE = 0.8; // 0.20.2: transmissão com a mesma proporção da tela do mestre (Luan preferiu)
 const LAYOUT_LABEL = { foes: 'VIDA DOS INIMIGOS', hero: 'RETRATO E MENU DO HERÓI', party: 'CARDS DOS HERÓIS' };
 const LAYOUT_GAP = 12; // folga mínima entre blocos (px do palco)
 // área mínima de cada bloco, mesmo vazio (o retrato só aparece na vez do herói, mas o lugar dele é reservado)
@@ -1286,8 +1286,10 @@ export class Stage {
       const pct = hp.max > 0 ? clamp((hp.value / hp.max) * 100, 0, 100) : 0;
       const ready = game.user.isGM && !p && FU.turnInfo(combat, c).canStart;
       const agir = ready ? `<button type="button" class="osc-wagir" data-act="start" data-id="${c.id}">▶ AGIR</button>` : '';
-      const bars = game.user.isGM ? `<span class="osc-wbar"><i style="width:${pct.toFixed(1)}%"></i></span>` : '';
-      const label = on ? `<span class="osc-wlabel is-on">ALVO · ${esc(name)}</span>` : `<span class="osc-wlabel">${esc(name)}${rank ? ` · ${esc(rank)}` : ''}</span>`;
+      // 0.20.2: nome e barra embaixo do token quebram a imersão; só aparecem se o mestre ligar a opção
+      const tags = setting('tokenLabels') === true;
+      const bars = tags && game.user.isGM ? `<span class="osc-wbar"><i style="width:${pct.toFixed(1)}%"></i></span>` : '';
+      const label = !tags ? '' : on ? `<span class="osc-wlabel is-on">ALVO · ${esc(name)}</span>` : `<span class="osc-wlabel">${esc(name)}${rank ? ` · ${esc(rank)}` : ''}</span>`;
       const size = Math.max(r.w, r.h);
       const turn = c.id === active?.id && setting('glowTurn') !== false;
       out.push(`<div class="osc-wtok${on ? ' is-on' : ''}${turn ? ' is-turn' : ''}${p ? ' is-pickable' : ''}" data-tok="${esc(key)}" style="left:${r.x.toFixed(1)}px;top:${r.y.toFixed(1)}px;width:${r.w.toFixed(1)}px;height:${r.h.toFixed(1)}px;--sz:${size.toFixed(1)}px"

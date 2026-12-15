@@ -20,10 +20,11 @@ export function registerBroadcastSettings(onChange) {
       if (v === game.user.id || document.body.classList.contains('osc-stream-user')) setTimeout(() => window.location.reload(), 400);
     },
   });
-  game.settings.register(MODULE_ID, 'streamCamera', {
-    name: 'Câmera automática na transmissão',
-    hint: 'Na tela da transmissão, o mapa centraliza na criatura da vez e no alvo de cada ataque. Desligado: o mapa fica onde o mestre deixar.',
-    scope: 'world', config: true, type: Boolean, default: true, onChange,
+  game.settings.register(MODULE_ID, 'streamView', {
+    name: 'Câmera da transmissão',
+    hint: 'Seguir o mestre: a tela da transmissão mostra o mesmo pedaço do mapa que o mestre está vendo (mesmo centro e mesmo zoom). Automática: centraliza nos inimigos, na criatura da vez e nos alvos de cada ataque. Parada: o mapa não se mexe sozinho.',
+    scope: 'world', config: true, type: String, default: 'gm', onChange,
+    choices: { gm: 'Seguir a visão do mestre', auto: 'Automática (segue a ação)', off: 'Parada' },
   });
   game.settings.register(MODULE_ID, 'streamVolume', {
     name: 'Volume dos sons na transmissão',
@@ -32,12 +33,28 @@ export function registerBroadcastSettings(onChange) {
   });
 }
 
+const CH = `module.${MODULE_ID}`;
+
 export function initBroadcast() {
   // 📡 na lista de jogadores (todos veem quem é a transmissão e se está conectada)
   for (const h of ['renderPlayers', 'renderPlayerList']) Hooks.on(h, () => setTimeout(markPlayers, 0));
   Hooks.on('userConnected', () => setTimeout(markPlayers, 50));
   markPlayers();
+  if (game.user.isGM) initGmView();
   if (!isStreamUser()) return;
+  // o cursor da transmissão não aparece no mapa dos outros
+  try {
+    const orig = game.user.broadcastActivity?.bind(game.user);
+    if (orig) {
+      game.user.broadcastActivity = (data = {}, ...rest) => {
+        if (data && 'cursor' in data) data = { ...data, cursor: null };
+        return orig(data, ...rest);
+      };
+    }
+  } catch (_e) {
+    /* nada */
+  }
+  initFollowGm();
 
   document.body.classList.add('osc-stream-user');
   // janelas abertas nesta tela fecham sozinhas (fichas, diálogos, chat destacado…)
@@ -88,7 +105,7 @@ function markPlayers() {
 let lastPan = 0;
 
 function pan(points) {
-  if (setting('streamCamera') === false || !canvas?.ready || !points.length) return;
+  if (setting('streamView') !== 'auto' || !canvas?.ready || !points.length) return;
   const x = points.reduce((a, p) => a + p.x, 0) / points.length;
   const y = points.reduce((a, p) => a + p.y, 0) / points.length;
   const now = Date.now();
@@ -142,4 +159,84 @@ function initCamera() {
       /* nada */
     }
   });
+}
+
+/* ---------------- seguir a visão do mestre (0.20.2) ---------------- */
+
+/** Pedaço do mapa que o mestre vê: centro e largura em coordenadas do mundo (sem a barra lateral). */
+function gmView() {
+  if (!canvas?.ready) return null;
+  const vw = window.innerWidth;
+  const side = document.querySelector('#sidebar')?.getBoundingClientRect();
+  const ctl = document.querySelector('#scene-controls')?.getBoundingClientRect();
+  const left = ctl && ctl.left < vw * 0.3 ? ctl.right : 0;
+  const right = side && side.left > vw * 0.4 ? side.left : vw;
+  const view = canvas.app.view.getBoundingClientRect();
+  const sc = canvas.stage.scale.x || 1;
+  const p = canvas.stage.worldTransform.applyInverse({ x: (left + right) / 2 - view.left, y: window.innerHeight / 2 - view.top });
+  return { t: 'view', scene: canvas.scene?.id, x: Math.round(p.x), y: Math.round(p.y), w: Math.round((right - left) / sc) };
+}
+
+function initGmView() {
+  let timer = 0;
+  let last = '';
+  const send = (force = false) => {
+    if (timer && !force) return;
+    timer = setTimeout(() => {
+      timer = 0;
+      const id = setting('streamUser');
+      if (!id || !game.users.get(id)?.active || setting('streamView') !== 'gm') return;
+      // com dois mestres conectados, só o primeiro manda
+      const first = game.users.find((u) => u.isGM && u.active);
+      if (first && first.id !== game.user.id) return;
+      const v = gmView();
+      if (!v) return;
+      const j = JSON.stringify(v);
+      if (j === last && !force) return;
+      last = j;
+      try {
+        game.socket.emit(CH, v);
+      } catch (_e) {
+        /* sem socket */
+      }
+    }, force ? 0 : 180);
+  };
+  Hooks.on('canvasPan', () => send());
+  Hooks.on('canvasReady', () => setTimeout(() => send(true), 300));
+  Hooks.on('collapseSidebar', () => send());
+  window.addEventListener('resize', () => send());
+  try {
+    game.socket.on(CH, (m) => {
+      if (m?.t === 'view?') {
+        last = '';
+        send(true);
+      }
+    });
+  } catch (_e) {
+    /* sem socket */
+  }
+}
+
+function initFollowGm() {
+  const apply = (m) => {
+    if (setting('streamView') !== 'gm' || !canvas?.ready || m.scene !== canvas.scene?.id || !(m.w > 0)) return;
+    const min = CONFIG.Canvas?.minZoom ?? 0.1;
+    const max = CONFIG.Canvas?.maxZoom ?? 3;
+    const scale = Math.max(min, Math.min(max, window.innerWidth / m.w));
+    canvas.animatePan?.({ x: m.x, y: m.y, scale, duration: 300 });
+  };
+  try {
+    game.socket.on(CH, (m) => m?.t === 'view' && apply(m));
+  } catch (_e) {
+    /* sem socket */
+  }
+  const ask = () => {
+    try {
+      game.socket.emit(CH, { t: 'view?' });
+    } catch (_e) {
+      /* sem socket */
+    }
+  };
+  Hooks.on('canvasReady', () => setTimeout(ask, 500));
+  setTimeout(ask, 800);
 }
