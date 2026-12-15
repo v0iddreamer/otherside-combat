@@ -9,7 +9,7 @@ import { FLAG_FRAME, frameOf, autoFrame, measureArt, applyFrame } from './art-fi
 
 // mesmo formato do retrato no palco (300 × 420), um pouco maior para ajustar com calma
 const W = 330;
-const H = 462;
+const H = 330; // 0.21.1: quadro quadrado, igual ao retrato
 
 export async function openFrameEditor(actor) {
   if (!actor?.isOwner) return;

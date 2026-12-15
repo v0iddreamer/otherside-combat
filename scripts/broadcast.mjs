@@ -71,6 +71,19 @@ export function initBroadcast() {
   };
   Hooks.on('renderApplicationV2', shut);
   Hooks.on('renderApplication', shut);
+  // 0.21.1: o Foundry abre a Configuração do Usuário no login de quem não tem personagem (antes deste módulo
+  // ficar pronto). Varre as janelas já abertas agora e mais duas vezes logo depois.
+  const sweep = () => {
+    try {
+      const apps = [...(foundry.applications?.instances?.values?.() ?? []), ...Object.values(ui.windows ?? {})];
+      for (const app of apps) if (app?.rendered !== false) shut(app);
+    } catch (_e) {
+      /* nada */
+    }
+  };
+  sweep();
+  setTimeout(sweep, 800);
+  setTimeout(sweep, 2500);
   // cursores dos outros e réguas somem
   const quiet = () => {
     try {

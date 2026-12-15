@@ -128,7 +128,7 @@ export function applyFrame(img, f, W, H) {
  * e só encolhe se ficar largo demais (mais de maxW vezes a largura do quadro). Sem medida (imagem de outro
  * site, por exemplo): arte mais larga que o quadro preenche a altura e corta as laterais.
  */
-export function autoFrame(box, ar, W, H, { fill = 0.97, cx = 0.45, maxW = 2.2 } = {}) {
+export function autoFrame(box, ar, W, H, { fill = 0.97, cx = 0.5, maxW = 2.2 } = {}) {
   if (!box) {
     if (ar > (W / H) * 1.1) return { h: 1, x: 0.5, b: 0 };
     return null;

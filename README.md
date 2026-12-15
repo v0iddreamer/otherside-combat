@@ -1,4 +1,4 @@
-# Otherside — Combate JRPG (Fabula Ultima) · v0.21.0
+# Otherside — Combate JRPG (Fabula Ultima) · v0.21.1
 
 Módulo novo, escrito do zero a partir do mockup "Otherside — conceito de combate".
 Foundry VTT v14 + sistema Fabula Ultima (projectfu) 5.x.
@@ -56,6 +56,7 @@ Tema, cut-ins (todos / só grandes / só heróis / desligados), cut-in grande do
 - 0.20.2: Câmera da transmissão com três modos (Seguir a visão do mestre, padrão; Automática; Parada): seguindo o mestre, a tela do OBS mostra o mesmo centro e zoom do mapa que o mestre vê. HUD da transmissão na mesma proporção da tela do mestre. Nome e barra embaixo dos tokens desligados por padrão (opção "Nome e barra embaixo dos tokens"). O cursor do usuário da transmissão não aparece mais no mapa dos outros.
 - 0.20.3: retrato da vez não empurra mais a HUD do herói para o meio da tela (arte larga contava como tamanho do bloco); faixa da habilidade sai com fade em vez de deslizar para fora; janelas do módulo presas dentro da tela.
 - 0.21.0: retrato do herói preso no canto esquerdo (arte larga não empurra mais); cor do herói igual para todos e Transmissão com a personalização do mestre; painel da criatura só depois de INICIAR TURNO; barras dos inimigos no tema do mestre com caixa atrás; resumo da ação (alvo, acerto/esquiva, dano) no lugar de PENSANDO; tokens dos inimigos respiram, avançam na vez e tremem no dano; ENCONTRO/VITÓRIA/DERROTA/FIM num estilo só e centrados no mapa.
+- 0.21.1: tudo 12% menor (mestre e transmissão); retrato num quadro quadrado fixo, com o menu sempre ao lado (vale também para os retratos na mira e aliados; o AJUSTAR RETRATO agora é quadrado); sem a faixa escura atrás da barra do chefe; a Transmissão fecha sozinha a Configuração do Usuário que o Foundry abre no login.
 - 0.6.1: faixa do cut-in (herói e inimigo) mais estreita e com o texto centralizado, sem vão vazio; título do inimigo em branco com glitch.
 - 0.6.0: fontes "terminal glitch" (Jersey 10 nos títulos, VT323 nos comandos, Share Tech Mono no texto; todas OFL, embutidas). Sem letra rosa destacada nos nomes; glitch RGB mais forte com contorno escuro para leitura.
 - 0.5.1: interface 20% menor (o ajuste de escala nas configurações continua valendo); menus sempre por cima das condições e dos cards; escolha de alvo virou lista com foto, nome e vida, separada em INIMIGOS e ALIADOS; animações 20% mais lentas.

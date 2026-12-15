@@ -18,7 +18,8 @@ import { recordHp } from './battle-stats.mjs';
 
 const DESIGN_W = 1280;
 const DESIGN_H = 720;
-const STREAM_SCALE = 0.8; // 0.20.2: transmissão com a mesma proporção da tela do mestre (Luan preferiu)
+const BASE_SCALE = 0.7; // 0.21.1: Luan achou tudo grande (era 0.8)
+const STREAM_SCALE = BASE_SCALE; // transmissão com a mesma proporção da tela do mestre (Luan preferiu)
 const LAYOUT_LABEL = { foes: 'VIDA DOS INIMIGOS', hero: 'RETRATO E MENU DO HERÓI', party: 'CARDS DOS HERÓIS' };
 const LAYOUT_GAP = 12; // folga mínima entre blocos (px do palco)
 // área mínima de cada bloco, mesmo vazio (o retrato só aparece na vez do herói, mas o lugar dele é reservado)
@@ -106,7 +107,7 @@ export class Stage {
         <div class="osc-strip"></div>
         <div class="osc-grp" data-grp="party"><div class="osc-cards"></div></div>
         <div class="osc-grp" data-grp="hero">
-          <div class="osc-bust" hidden><div class="osc-bust-band"></div><div class="osc-bust-glow"></div><img class="osc-bust-img" alt=""><div class="osc-bust-tag">[ ARTE DO ATOR · TORSO ]</div><div class="osc-bust-plate"></div></div>
+          <div class="osc-bust" hidden><div class="osc-bust-band"></div><div class="osc-bust-glow"></div><div class="osc-bust-win"><img class="osc-bust-img" alt=""></div><div class="osc-bust-tag">[ ARTE DO ATOR · TORSO ]</div><div class="osc-bust-plate"></div></div>
           <div class="osc-fan"></div>
           <div class="osc-watch" hidden></div>
           <div class="osc-def" hidden></div>
@@ -294,7 +295,7 @@ export class Stage {
     const h = Math.max(240, vh - top);
     // tela estreita (ex.: console aberto): em vez de encolher tudo, o palco fica mais estreito (até 950)
     // e os cards passam para duas fileiras
-    const s = Math.min(h / DESIGN_H, Math.max(w / DESIGN_W, Math.min((h / DESIGN_H) * 0.75, w / 950))) * user * (streamOn() ? STREAM_SCALE : 0.8); // 20% menor que o mockup (na transmissão, maior)
+    const s = Math.min(h / DESIGN_H, Math.max(w / DESIGN_W, Math.min((h / DESIGN_H) * 0.75, w / 950))) * user * (streamOn() ? STREAM_SCALE : BASE_SCALE); // 0.21.1: 30% menor que o mockup (Luan: estava tudo grande)
     this.root.dataset.narrow = w / s < 1180 ? '1' : '0';
     this.scale = s;
     this.offset = { x: left, y: top };
@@ -462,7 +463,7 @@ export class Stage {
         const color = a.getFlag?.(MODULE_ID, 'color');
         return `<div class="osc-def-p osc-ally-p" data-cid="${c.id}" style="--i:${i}${color ? `;--pc:${color}` : ''}">
           <div class="osc-def-band"></div>
-          <img class="osc-def-img" src="${esc(FU.artOf(a, c))}"${frameAttr(a)} alt="">
+          <div class="osc-def-win"><img class="osc-def-img" src="${esc(FU.artOf(a, c))}"${frameAttr(a)} alt=""></div>
           <div class="osc-def-flash"></div>
           <span class="osc-def-tag is-ally">ALIADO</span>
           <div class="osc-def-plate"><b>${esc((c.token?.name ?? a.name).toUpperCase())}</b></div>
@@ -838,7 +839,7 @@ export class Stage {
         if (hp.value <= 0) cls += ' is-ko';
         return `<div class="osc-def-p${cls}" data-key="${esc(k)}" data-cid="${c.id}" style="--i:${i}${color ? `;--pc:${color}` : ''}" data-s="${r ? R.stamp : 0}">
           <div class="osc-def-band"></div>
-          <img class="osc-def-img" src="${esc(FU.artOf(a, c))}"${frameAttr(a)} alt="">
+          <div class="osc-def-win"><img class="osc-def-img" src="${esc(FU.artOf(a, c))}"${frameAttr(a)} alt=""></div>
           <div class="osc-def-flash"></div>
           ${tag}
           <div class="osc-def-plate"><b>${esc((c.token?.name ?? a.name).toUpperCase())}</b></div>

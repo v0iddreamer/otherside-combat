@@ -1496,10 +1496,8 @@ body.osc-stream-user .osc-stream-exit { display: none !important; }
 #osc-root .osc-foe.is-big .osc-foe-badge { color: var(--c); }
 
 /* caixa atrás das barras (como o card dos heróis): leitura em qualquer fundo */
-#osc-root .osc-foe-row { width: max-content; padding: 6px 14px 7px 12px; background: var(--panel-a); border-left: 4px solid var(--foe-a);
-  box-shadow: 3px 3px 0 var(--ink-dark); clip-path: polygon(0 0, 100% 0, calc(100% - 10px) 100%, 0 100%); }
-#osc-root .osc-minis { width: max-content; padding: 8px 18px 9px 12px; background: var(--panel-a); border-left: 4px solid var(--foe-b);
-  box-shadow: 3px 3px 0 var(--ink-dark); clip-path: polygon(0 0, 100% 0, calc(100% - 12px) 100%, 0 100%); }
+#osc-root .osc-minis { width: max-content; padding: 8px 16px 8px 12px; background: var(--panel-a); border: 2px solid color-mix(in srgb, var(--foe-b) 55%, transparent);
+  box-shadow: 3px 3px 0 var(--ink-dark); }
 #osc-root .osc-foe.is-small { transform: none; }
 
 /* 0.21.0 · resumo da ação no lugar do PENSANDO… */
@@ -1559,3 +1557,25 @@ body.osc-stream-user .osc-stream-exit { display: none !important; }
 #osc-root[data-glitch="0"] ~ #osc-cutin .osc-bs-title { text-shadow: none; }
 .osc-ci-bs.is-play, #osc-cutin[data-calm="1"] .osc-ci-bs.is-play { animation: osc-bs-life var(--d) linear both; }
 @keyframes osc-bs-life { 0% { opacity: 0; } 6% { opacity: 1; } 92% { opacity: 1; } 100% { opacity: 0; } }
+
+/* ================================================================== */
+/* 0.21.1 · Retrato em quadro quadrado fixo (Luan): a arte se ajusta    */
+/* dentro do quadro (AJUSTAR RETRATO); o menu fica sempre ao lado       */
+/* ================================================================== */
+.osc-bust-win { position: absolute; left: 0; bottom: 46px; width: 300px; height: 300px; overflow: hidden; }
+.osc-bust-win .osc-bust-img { filter: none; }
+.osc-bust-band { left: 0; width: 300px; bottom: 46px; height: 300px; top: auto; opacity: .55; clip-path: none; -webkit-mask-image: none; mask-image: none; }
+.osc-bust-glow { display: none; }
+.osc-bust-plate { bottom: 0; }
+#osc-root[data-narrow="1"] .osc-bust-win, #osc-root[data-narrow="1"] .osc-bust-band { width: 260px; height: 260px; }
+.osc-fan { left: 318px; }
+#osc-root[data-narrow="1"] .osc-fan { left: 276px; }
+.osc-watch { left: 318px; bottom: 372px; }
+#osc-root[data-narrow="1"] .osc-watch { left: 276px; bottom: 350px; }
+
+.osc-def-win { position: absolute; left: 0; right: 0; bottom: 40px; height: var(--w); overflow: hidden; }
+.osc-def-win .osc-def-img { filter: none; }
+.osc-def-band { bottom: 40px; height: var(--w); clip-path: none; -webkit-mask-image: none; mask-image: none; }
+.osc-def-p { margin-right: 14px; }
+.osc-bust.is-in .osc-bust-band { animation-name: osc-band-in2; }
+@keyframes osc-band-in2 { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
