@@ -199,10 +199,49 @@ export class Stage {
       this.#raf = 0;
       try {
         this.render();
+        this.#unstack();
       } catch (err) {
         warn('render', err);
       }
     });
+  }
+
+  /**
+   * 0.18.1: janelas do módulo nunca uma em cima da outra. Na ordem de prioridade, cada janela visível
+   * que encosta numa anterior é empurrada para a direita (ou para cima, se não couber).
+   */
+  static #unstack() {
+    const e = this.els;
+    const list = [e.gm, e.pick, e.sub, e.watch, e.gc].filter(Boolean);
+    for (const el of list) el.style.translate = '';
+    const s = this.scale || 1;
+    const stage = e.stage.getBoundingClientRect();
+    const placed = [];
+    // o que já ocupa espaço fixo: retrato da vez, retratos na mira e aliados
+    for (const el of [e.bust, e.def, e.ally]) {
+      if (!el || el.hidden) continue;
+      for (const img of el.querySelectorAll('.osc-bust-plate, .osc-def-plate')) {
+        const r = img.getBoundingClientRect();
+        if (r.width) placed.push(r);
+      }
+    }
+    const hit = (a, b) => a.left < b.right - 2 && a.right > b.left + 2 && a.top < b.bottom - 2 && a.bottom > b.top + 2;
+    for (const el of list) {
+      if (el.hidden || !el.offsetWidth) continue;
+      let r = el.getBoundingClientRect();
+      let dx = 0;
+      let dy = 0;
+      for (let guard = 0; guard < 6; guard++) {
+        const other = placed.find((p) => hit(r, p));
+        if (!other) break;
+        const right = other.right + 12 - r.left;
+        if (r.right + right <= stage.right - 8) dx += right;
+        else dy -= r.bottom - other.top + 12;
+        el.style.translate = `${(dx / s).toFixed(1)}px ${(dy / s).toFixed(1)}px`;
+        r = el.getBoundingClientRect();
+      }
+      placed.push(r);
+    }
   }
 
   /* ---------------------------------------------------------------- */
@@ -1645,10 +1684,21 @@ export class Stage {
     if (!combat || this.els.stage.hidden) return null;
     const c = [...combat.combatants].find((x) => x.actor && (x.actor.uuid === actor.uuid || x.actor.id === actor.id));
     if (!c) return null;
-    const defP = this.#portraitOf(c.id)?.querySelector(".osc-def-img") ?? null;
-    if (defP) {
-      const r = defP.getBoundingClientRect();
-      if (r.width > 0) return { x: r.left + r.width * 0.55, y: r.top + r.height * 0.4 };
+    // 0.18.1: o evento do ataque pode chegar antes do retrato na mira ser desenhado: desenha agora
+    if (!this.#portraitOf(c.id) && this.#needsDef(combat, actor)) {
+      this.lastTargets = new Set([...this.lastTargets, this.#targetKey(actor)]);
+      try {
+        this.render();
+      } catch (_e) {
+        /* nada */
+      }
+    }
+    const defP = this.#portraitOf(c.id);
+    if (defP?.offsetWidth) {
+      // mede pela posição no layout (sem a animação de entrada, que desloca o retrato)
+      const host = defP.offsetParent?.getBoundingClientRect();
+      const s = this.scale || 1;
+      if (host) return { x: host.left + (defP.offsetLeft + defP.offsetWidth * 0.55) * s, y: host.top + (defP.offsetTop + defP.offsetHeight * 0.4) * s };
     }
     if (!this.els.bust.hidden && this.els.bust.dataset.id === c.id) {
       const r = this.els.bustImg.getBoundingClientRect();
@@ -1660,6 +1710,13 @@ export class Stage {
       return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
     }
     return null;
+  }
+
+  /** Vez de uma criatura e o alvo é herói: o alvo deve aparecer como retrato na mira. */
+  static #needsDef(combat, actor) {
+    const active = combat.combatant;
+    if (!active || FU.isHero(active)) return false;
+    return actor?.type === 'character';
   }
 
   /** Para testes: dispara o efeito entre dois atores. */
