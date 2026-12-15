@@ -226,6 +226,10 @@ export class Stage {
         if (r.width) placed.push(r);
       }
     }
+    const maxR = Math.min(stage.right, window.innerWidth) - 8;
+    const minL = Math.max(stage.left, 0) + 8;
+    const minT = Math.max(stage.top, 0) + 8;
+    const maxB = Math.min(stage.bottom, window.innerHeight) - 8;
     const hit = (a, b) => a.left < b.right - 2 && a.right > b.left + 2 && a.top < b.bottom - 2 && a.bottom > b.top + 2;
     for (const el of list) {
       if (el.hidden || !el.offsetWidth) continue;
@@ -236,11 +240,18 @@ export class Stage {
         const other = placed.find((p) => hit(r, p));
         if (!other) break;
         const right = other.right + 12 - r.left;
-        if (r.right + right <= stage.right - 8) dx += right;
+        if (r.right + right <= maxR) dx += right;
         else dy -= r.bottom - other.top + 12;
         el.style.translate = `${(dx / s).toFixed(1)}px ${(dy / s).toFixed(1)}px`;
         r = el.getBoundingClientRect();
       }
+      // 0.20.3: nunca sai da tela (nem do palco), mesmo girada/inclinada
+      if (r.right > maxR) dx -= r.right - maxR;
+      if (r.left + dx < minL) dx += minL - (r.left + dx);
+      if (r.top + dy < minT) dy += minT - (r.top + dy);
+      if (r.bottom + dy > maxB) dy -= r.bottom + dy - maxB;
+      el.style.translate = `${(dx / s).toFixed(1)}px ${(dy / s).toFixed(1)}px`;
+      r = el.getBoundingClientRect();
       placed.push(r);
     }
   }
@@ -1564,7 +1575,9 @@ export class Stage {
     let box = LAYOUT_MIN[key](W, H);
     const parts = key === 'hero' ? [this.els.bust, this.els.fan] : key === 'foes' ? [this.els.banner] : [this.els.cards];
     for (const el of parts) {
-      for (const r of [el.getBoundingClientRect(), ...[...el.children].map((c) => c.getBoundingClientRect())]) {
+      // 0.20.3: a arte do retrato pode passar da borda (arte larga); ela não conta, senão o bloco todo era empurrado para o meio
+      const kids = [...el.children].filter((c) => !c.matches('.osc-bust-img, .osc-bust-band, .osc-bust-glow, .osc-bust-tag'));
+      for (const r of [el.getBoundingClientRect(), ...kids.map((c) => c.getBoundingClientRect())]) {
         if (!(r.width > 0 && r.height > 0)) continue;
         const b = { x: (r.left - sr.left) / s - dx, y: (r.top - sr.top) / s - dy, w: r.width / s, h: r.height / s };
         const x1 = Math.min(box.x, b.x);

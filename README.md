@@ -1,4 +1,4 @@
-# Otherside — Combate JRPG (Fabula Ultima) · v0.20.2
+# Otherside — Combate JRPG (Fabula Ultima) · v0.20.3
 
 Módulo novo, escrito do zero a partir do mockup "Otherside — conceito de combate".
 Foundry VTT v14 + sistema Fabula Ultima (projectfu) 5.x.
@@ -54,6 +54,7 @@ Tema, cut-ins (todos / só grandes / só heróis / desligados), cut-in grande do
 - 0.20.0: Usuário da transmissão (opção do mestre): quando esse login entra, o modo transmissão liga sozinho, janelas soltas fecham, cursores somem, o volume vem da opção "Volume dos sons na transmissão" e, com "Câmera automática na transmissão" ligada, o mapa centraliza nos inimigos no começo, na criatura da vez e no alvo de cada ataque. Marca 📡 AO VIVO na lista de jogadores.
 - 0.20.1: marcador da criatura da vez sem a caixa listrada por cima da arte (agora cantos neon e brilho no chão); na transmissão os nomes não são mais cortados pelo glitch; fora dela o corte é mais leve e mais raro.
 - 0.20.2: Câmera da transmissão com três modos (Seguir a visão do mestre, padrão; Automática; Parada): seguindo o mestre, a tela do OBS mostra o mesmo centro e zoom do mapa que o mestre vê. HUD da transmissão na mesma proporção da tela do mestre. Nome e barra embaixo dos tokens desligados por padrão (opção "Nome e barra embaixo dos tokens"). O cursor do usuário da transmissão não aparece mais no mapa dos outros.
+- 0.20.3: retrato da vez não empurra mais a HUD do herói para o meio da tela (arte larga contava como tamanho do bloco); faixa da habilidade sai com fade em vez de deslizar para fora; janelas do módulo presas dentro da tela.
 - 0.6.1: faixa do cut-in (herói e inimigo) mais estreita e com o texto centralizado, sem vão vazio; título do inimigo em branco com glitch.
 - 0.6.0: fontes "terminal glitch" (Jersey 10 nos títulos, VT323 nos comandos, Share Tech Mono no texto; todas OFL, embutidas). Sem letra rosa destacada nos nomes; glitch RGB mais forte com contorno escuro para leitura.
 - 0.5.1: interface 20% menor (o ajuste de escala nas configurações continua valendo); menus sempre por cima das condições e dos cards; escolha de alvo virou lista com foto, nome e vida, separada em INIMIGOS e ALIADOS; animações 20% mais lentas.

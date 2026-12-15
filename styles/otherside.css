@@ -409,7 +409,7 @@ body.osc-hide-foundry #hotbar, body.osc-hide-foundry #players, body.osc-hide-fou
   100% { opacity: 1; }
 }
 .osc-ci-short.is-play .osc-ci-strip { animation: osc-ci-strip var(--d) cubic-bezier(.2, .8, .2, 1) both; }
-@keyframes osc-ci-strip { 0% { transform: rotate(calc(var(--rot) * 4deg)) translateX(-110%); } 20%, 82% { transform: rotate(calc(var(--rot) * 4deg)) translateX(0); } 100% { transform: rotate(calc(var(--rot) * 4deg)) translateX(110%); } }
+@keyframes osc-ci-strip { 0% { transform: rotate(calc(var(--rot) * 4deg)) translateX(-110%); } 20%, 82% { transform: rotate(calc(var(--rot) * 4deg)) translateX(0); opacity: 1; } 100% { transform: rotate(calc(var(--rot) * 4deg)) translateX(6%); opacity: 0; } }
 .osc-ci-crit.is-play .osc-ci-cbox, .osc-ci-fumble.is-play .osc-ci-ftitle { animation: osc-ci-pop calc(var(--d) * .35) cubic-bezier(.2, 1.4, .4, 1) both; }
 @keyframes osc-ci-pop { 0% { transform: scale(1.9); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
 .osc-ci-fumble.is-play .osc-fb { animation: osc-ci-fb calc(var(--d) * .5) steps(4) infinite alternate; }
