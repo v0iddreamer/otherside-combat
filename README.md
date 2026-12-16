@@ -1,4 +1,4 @@
-# Otherside — Combate JRPG (Fabula Ultima) · v0.23.2
+# Otherside — Combate JRPG (Fabula Ultima) · v0.23.3
 
 Módulo novo, escrito do zero a partir do mockup "Otherside — conceito de combate".
 Foundry VTT v14 + sistema Fabula Ultima (projectfu) 5.x.
@@ -81,3 +81,4 @@ Tema, cut-ins (todos / só grandes / só heróis / desligados), cut-in grande do
 - 0.23.0: Modo Exploração (teste): mapa de região com grade hexagonal, névoa própria, voto da maioria, marcador de dia e período (6 h por hexágono), teste de Viagem automático com os poderes dos heróis, editor do mestre (terreno, ameaça, conteúdo) e troca de cena com zoom e volta ao mapa.
 - 0.23.1: inimigo não fica mais de cabeça para baixo depois de levar golpe: escala espelhada ou giro errado deixado por animação de outro módulo é corrigido a cada quadro (aviso no console mostra quando acontece).
 - 0.23.2: botão MAPA na faixa de ferramentas do mestre liga e desliga o Modo Exploração na cena atual (o menu de clique direito da cena não aparecia no v14).
+- 0.23.3: editor do mapa e voto leem o clique direto no canvas do Foundry (os eventos do palco PIXI não chegavam no v14); com ferramenta do editor ativa, o clique não seleciona nem arrasta nada do Foundry.

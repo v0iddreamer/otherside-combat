@@ -433,40 +433,55 @@ export const Explore = {
     L.clouds.tilePosition.y += 0.05 * dt;
   },
   _bindCanvas() {
-    if (this._bound || !canvas?.stage) return;
+    // 0.23.3: escuta o clique no elemento <canvas> do Foundry (fase de captura), não nos eventos PIXI do palco,
+    // que no v14 não chegavam. Com uma ferramenta do editor ativa, o clique não passa para o Foundry
+    // (sem retângulo de seleção nem arrastar token enquanto pinta).
+    if (this._bound) return;
     this._bound = true;
-    const pos = (ev) => {
+    const board = () => canvas?.app?.view ?? document.getElementById('board');
+    const world = (ev) => {
       try {
-        return ev.getLocalPosition(canvas.stage);
+        if (typeof canvas.canvasCoordinatesFromClient === 'function') return canvas.canvasCoordinatesFromClient({ x: ev.clientX, y: ev.clientY });
+        const r = board().getBoundingClientRect();
+        return canvas.stage.toLocal(new PIXI.Point(ev.clientX - r.left, ev.clientY - r.top));
       } catch (_e) {
         return null;
       }
     };
-    canvas.stage.on('pointerdown', (ev) => {
-      if (!this.isMap() || ev.button !== 0) return;
-      const p = pos(ev);
+    const onBoard = (ev) => !!canvas?.ready && ev.target === board();
+    const editing = () => game.user.isGM && this.editor && this.tool !== 'off';
+    document.addEventListener('pointerdown', (ev) => {
+      if (ev.button !== 0 || !onBoard(ev) || !this.isMap()) return;
+      const p = world(ev);
       if (!p) return;
       const k = keyOf(canvas.grid.getOffset(p));
       if (!this._inside(k)) return;
-      if (game.user.isGM && this.editor && this.tool !== 'off') {
+      if (editing()) {
+        ev.stopPropagation();
+        ev.preventDefault();
         this._painting = this.tool === 'paint' || this.tool === 'reveal';
         this._editHex(k);
         return;
       }
       this._clickHex(k);
-    });
-    canvas.stage.on('pointermove', (ev) => {
-      if (!this._painting || !(ev.buttons & 1)) {
+    }, true);
+    document.addEventListener('pointermove', (ev) => {
+      if (!this._painting) return;
+      if (!(ev.buttons & 1)) {
         this._painting = false;
+        this._flushPaint();
         return;
       }
-      const p = pos(ev);
+      ev.stopPropagation();
+      const p = world(ev);
       if (p) this._editHex(keyOf(canvas.grid.getOffset(p)), true);
-    });
-    canvas.stage.on('pointerup', () => {
-      if (this._painting) this._flushPaint();
+    }, true);
+    document.addEventListener('pointerup', (ev) => {
+      if (!this._painting) return;
+      ev.stopPropagation();
       this._painting = false;
-    });
+      this._flushPaint();
+    }, true);
   },
 
   /* ------------------------------------------------------------ editor */
