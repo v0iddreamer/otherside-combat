@@ -1,4 +1,4 @@
-# Otherside — Combate JRPG (Fabula Ultima) · v0.22.0
+# Otherside — Combate JRPG (Fabula Ultima) · v0.22.1
 
 Módulo novo, escrito do zero a partir do mockup "Otherside — conceito de combate".
 Foundry VTT v14 + sistema Fabula Ultima (projectfu) 5.x.
@@ -59,6 +59,7 @@ Tema, cut-ins (todos / só grandes / só heróis / desligados), cut-in grande do
 - 0.21.1: tudo 12% menor (mestre e transmissão); retrato num quadro quadrado fixo, com o menu sempre ao lado (vale também para os retratos na mira e aliados; o AJUSTAR RETRATO agora é quadrado); sem a faixa escura atrás da barra do chefe; a Transmissão fecha sozinha a Configuração do Usuário que o Foundry abre no login.
 - 0.21.2: a Transmissão copia também o Tamanho e o Texto grande do mestre (PERSONALIZAR), ficando idêntica à tela dele.
 - 0.22.0: Transmissão copia o ORGANIZAR do mestre (blocos no mesmo lugar); quadro do retrato inclinado com borda neon e a cabeça podendo passar por cima.
+- 0.22.1: ITEM sempre aparece no menu; ficha sem consumíveis mostra o aviso de como adicionar.
 - 0.6.1: faixa do cut-in (herói e inimigo) mais estreita e com o texto centralizado, sem vão vazio; título do inimigo em branco com glitch.
 - 0.6.0: fontes "terminal glitch" (Jersey 10 nos títulos, VT323 nos comandos, Share Tech Mono no texto; todas OFL, embutidas). Sem letra rosa destacada nos nomes; glitch RGB mais forte com contorno escuro para leitura.
 - 0.5.1: interface 20% menor (o ajuste de escala nas configurações continua valendo); menus sempre por cima das condições e dos cards; escolha de alvo virou lista com foto, nome e vida, separada em INIMIGOS e ALIADOS; animações 20% mais lentas.

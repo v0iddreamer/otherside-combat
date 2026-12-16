@@ -70,6 +70,7 @@ const ACTIONS = [
 const EMPTY = {
   attack: 'Nenhuma arma na ficha. Equipe uma arma (ou o Ataque Desarmado) na ficha do personagem.',
   skills: 'Nenhuma habilidade na ficha deste personagem.',
+  items: 'Nenhum consumível na ficha (Remédio, Tônico, Elixir…). Arraste os itens do compêndio de consumíveis do Fabula Ultima para a ficha.',
 };
 
 export class Stage {
@@ -963,7 +964,7 @@ export class Stage {
       `<button type="button" class="osc-cmd${cls}" ${mirror ? 'tabindex="-1" data-mirror' : 'data-act'}="${act}"${extra} style="--i:${i++}"${title ? ` title="${esc(title)}"` : ''}><span>${icon}<b class="osc-cmd-label">${esc(label)}</b>${count ? `<em class="osc-cmd-count">${esc(count)}</em>` : ''}</span></button>`;
     for (const key of ['attack', 'skills', 'spells', 'items', 'guard', 'actions']) {
       const list = lists[key];
-      if (list && !list.length && !['attack', 'skills'].includes(key)) continue;
+      if (list && !list.length && !['attack', 'skills', 'items'].includes(key)) continue; // 0.22.1: ITEM sempre aparece (ficha sem consumíveis explica o motivo)
       const on = (mirror ? mirror.cat : this.openCat) === key;
       let label = CATS[key].label;
       if (key === 'guard' && FU.hasGuard(a)) label = 'GUARDA ✓';
