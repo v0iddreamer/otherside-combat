@@ -39,6 +39,34 @@ function restore(t) {
   state.delete(m);
 }
 
+/** Escala e giro que o documento pede: sinal da escala (espelhar) e rotação. */
+function fixFlip(t, m, s) {
+  const doc = t.document;
+  const wantY = Math.sign(doc?.texture?.scaleY ?? 1) || 1;
+  const wantX = Math.sign(doc?.texture?.scaleX ?? 1) || 1;
+  let fixed = '';
+  if (Math.sign(m.scale.y) !== wantY && m.scale.y !== 0) {
+    m.scale.y = Math.abs(m.scale.y) * wantY;
+    if (s.bsy !== undefined) s.bsy = Math.abs(s.bsy) * wantY;
+    fixed += ' escalaY';
+  }
+  if (Math.sign(m.scale.x) !== wantX && m.scale.x !== 0) {
+    m.scale.x = Math.abs(m.scale.x) * wantX;
+    if (s.bsx !== undefined) s.bsx = Math.abs(s.bsx) * wantX;
+    fixed += ' escalaX';
+  }
+  const rot = Number(doc?.rotation ?? 0);
+  const diff = Math.abs((((m.angle - rot) % 360) + 540) % 360 - 180);
+  if (diff > 60) {
+    m.angle = rot;
+    fixed += ' giro';
+  }
+  if (fixed && !s.warned) {
+    s.warned = true;
+    console.warn(`${MODULE_ID} | token ${doc?.name} estava virado (${fixed.trim()}); corrigido. Origem provável: animação de outro módulo.`);
+  }
+}
+
 function tick() {
   const now = performance.now();
   for (const t of tokens) {
@@ -49,6 +77,9 @@ function tick() {
       s = { phase: Math.random() * Math.PI * 2 };
       state.set(m, s);
     }
+    // 0.23.1: token de cabeça para baixo depois de levar golpe (animação de outro módulo deixava a escala
+    // vertical negativa ou o giro em ~180°, e a respiração adotava isso como base). Corrige sinal e giro.
+    fixFlip(t, m, s);
     // o Foundry redesenhou o token? o valor atual vira a nova base
     if (s.lsx === undefined || m.scale.x !== s.lsx) s.bsx = m.scale.x;
     if (s.lsy === undefined || m.scale.y !== s.lsy) s.bsy = m.scale.y;
@@ -104,9 +135,26 @@ function stop() {
 }
 
 /** Recalcula quem anima (início/fim de combate, troca de cena, tokens criados ou apagados). */
+// com a respiração desligada, a correção de token virado continua rodando sozinha
+let guardTokens = [];
+const guardState = new WeakMap();
+function guardTick() {
+  for (const t of guardTokens) {
+    const m = t.mesh;
+    if (!m || m.destroyed) continue;
+    let s = guardState.get(m);
+    if (!s) guardState.set(m, (s = {}));
+    fixFlip(t, m, s);
+  }
+}
+
 export function updateFoeIdle() {
   try {
-    const next = enabled() ? collect() : [];
+    const all = collect();
+    guardTokens = enabled() ? [] : all;
+    if (guardTokens.length) canvas?.app?.ticker?.add?.(guardTick);
+    else canvas?.app?.ticker?.remove?.(guardTick);
+    const next = enabled() ? all : [];
     for (const t of tokens) if (!next.includes(t)) restore(t);
     tokens = next;
     if (tokens.length) start();
