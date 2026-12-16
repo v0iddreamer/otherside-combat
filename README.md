@@ -1,4 +1,4 @@
-# Otherside — Combate JRPG (Fabula Ultima) · v0.22.1
+# Otherside — Combate JRPG (Fabula Ultima) · v0.23.0
 
 Módulo novo, escrito do zero a partir do mockup "Otherside — conceito de combate".
 Foundry VTT v14 + sistema Fabula Ultima (projectfu) 5.x.
@@ -23,6 +23,14 @@ Foundry VTT v14 + sistema Fabula Ultima (projectfu) 5.x.
 3. Arte do busto e do cut-in: clique direito no ator na barra lateral → **Arte do busto e cut-in (Otherside)**. Use imagens grandes, de preferência PNG recortado (meio corpo).
 4. Fundo de batalha: botão **FUNDO** na faixa de cima (cena atual) ou clique direito na cena → **Fundo de batalha (Otherside)**.
 5. Testar sem rolar dados: no console (F12) `game.modules.get('otherside-combat').api.testCutIn('hero')` (ou 'foe', 'short', 'crit', 'fumble').
+
+## Exploração no mapa de região (0.23, teste)
+1. Crie uma cena com a imagem do mapa e ponha nela o token do ator **Grupo** do projectfu.
+2. Clique direito na cena → **Otherside: usar como mapa de região**. Se a grade não for hexagonal, o módulo oferece trocar; ajuste o tamanho do hexágono na configuração da cena (2 hexágonos = 1 dia de Viagem, 6 h cada).
+3. No painel do mapa, **✎ EDITOR**: PINCEL (terreno, já com o dado de Viagem), AMEAÇA (troca o dado de um hexágono), CONTEÚDO (combate, masmorra, NPC, assentamento ou local; arraste Cena, Diário ou Atores para os campos), REVELAR, GRUPO (põe o token). **CENAS DE BATALHA** escolhe a cena de combate de cada terreno.
+4. Jogadores clicam num hexágono vizinho para votar; a maioria anda em 3 s. O mestre clica para desempatar. O teste de Viagem sai sozinho no 1º passo de cada dia, com Viajante Experiente, Caçador de Tesouros, Prático, Cartografia, Cozinheiro Viajante, Grimório Misterioso e veículo do Piloto.
+5. Hexágono com conteúdo: zoom, card para todos e a cena abre em 4 s (SEGURAR para esperar). Combate: monta os tokens, cria o combate com os heróis e começa. Ao terminar, volta ao mapa sozinho (ou ⟲ VOLTAR AO MAPA).
+O conteúdo fica num diário só do mestre ("Otherside · conteúdo · nome da cena").
 
 ## Configurações
 Tema, cut-ins (todos / só grandes / só heróis / desligados), cut-in grande do vilão no primeiro turno ou em todos, arte de crítico/fumble, glitch, esconder Token Action HUD, esconder barra de macros e jogadores, sorteio pulando o último atacado. Para cada jogador: reduzir efeitos, mostrar cut-ins, tamanho da interface.
@@ -70,3 +78,4 @@ Tema, cut-ins (todos / só grandes / só heróis / desligados), cut-in grande do
 - 0.2.1: marcação de alvo mais discreta (sem cruz e sem duplicar as setas do Foundry); janela + HERÓIS mostra quem já está no combate.
 - 0.2.0 (versão de teste; antes chamada 1.0.x): palco acompanha a barra lateral abrindo e fechando; + HERÓIS lista todos os personagens; ATACAR e HABILIDADE sempre aparecem (sem arma equipada usa o Ataque Desarmado); painel da criatura travado na vez dos heróis; animação de ataque do retrato/card até o alvo (e da criatura até o card do herói), vista por todos; retrato e comandos só durante o turno do herói; cards sempre mostram PV/PM; vidas menores dos inimigos comuns abaixo do chefe; brilho glitch na criatura da vez no lugar do marcador circular do Foundry (opção nas configurações); erros de animação de outros módulos com heróis sem token silenciados.
 - 1.0.1: o palco ficava abaixo da tela no Foundry v14 (a navegação de cenas mede a altura toda). Corrigido. O mestre vê **+ HERÓIS** e **FUNDO** mesmo sem combate criado.
+- 0.23.0: Modo Exploração (teste): mapa de região com grade hexagonal, névoa própria, voto da maioria, marcador de dia e período (6 h por hexágono), teste de Viagem automático com os poderes dos heróis, editor do mestre (terreno, ameaça, conteúdo) e troca de cena com zoom e volta ao mapa.
