@@ -81,6 +81,7 @@ export const Explore = {
             visible: (li) => game.user.isGM && !sceneOf(li)?.getFlag(MODULE_ID, FLAG)?.on,
             condition: (li) => game.user.isGM && !sceneOf(li)?.getFlag(MODULE_ID, FLAG)?.on,
             callback: (li) => this.enable(sceneOf(li)),
+            onClick: (_e, li) => this.enable(sceneOf(li)),
           },
           {
             label: 'Otherside: deixar de ser mapa de região',
@@ -89,11 +90,13 @@ export const Explore = {
             visible: (li) => game.user.isGM && !!sceneOf(li)?.getFlag(MODULE_ID, FLAG)?.on,
             condition: (li) => game.user.isGM && !!sceneOf(li)?.getFlag(MODULE_ID, FLAG)?.on,
             callback: (li) => sceneOf(li)?.setFlag(MODULE_ID, FLAG, { on: false }),
+            onClick: (_e, li) => sceneOf(li)?.setFlag(MODULE_ID, FLAG, { on: false }),
           },
         );
       });
     }
 
+    Hooks.on(`${MODULE_ID}.toggleMap`, (scene) => this.toggle(scene));
     game.socket.on(CH, (msg) => this._onSocket(msg));
     Hooks.on('canvasReady', () => {
       this.votes.clear();
@@ -188,6 +191,15 @@ export const Explore = {
   },
 
   /* ------------------------------------------------------------ ligar */
+  async toggle(scene = canvas?.scene) {
+    if (!scene || !game.user.isGM) return;
+    if (!scene.getFlag(MODULE_ID, FLAG)?.on) return this.enable(scene);
+    const ok = await foundry.applications.api.DialogV2.confirm({
+      window: { title: 'Mapa de região' },
+      content: '<p>Desligar o Modo Exploração nesta cena? Terreno, caminho e conteúdo ficam guardados para quando ligar de novo.</p>',
+    });
+    if (ok) await scene.setFlag(MODULE_ID, FLAG, { on: false });
+  },
   async enable(scene) {
     if (!scene || !game.user.isGM) return;
     const G = CONST.GRID_TYPES;

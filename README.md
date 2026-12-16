@@ -1,4 +1,4 @@
-# Otherside — Combate JRPG (Fabula Ultima) · v0.23.1
+# Otherside — Combate JRPG (Fabula Ultima) · v0.23.2
 
 Módulo novo, escrito do zero a partir do mockup "Otherside — conceito de combate".
 Foundry VTT v14 + sistema Fabula Ultima (projectfu) 5.x.
@@ -26,7 +26,7 @@ Foundry VTT v14 + sistema Fabula Ultima (projectfu) 5.x.
 
 ## Exploração no mapa de região (0.23, teste)
 1. Crie uma cena com a imagem do mapa e ponha nela o token do ator **Grupo** do projectfu.
-2. Clique direito na cena → **Otherside: usar como mapa de região**. Se a grade não for hexagonal, o módulo oferece trocar; ajuste o tamanho do hexágono na configuração da cena (2 hexágonos = 1 dia de Viagem, 6 h cada).
+2. Na faixa de ferramentas do mestre (canto de cima à direita, fora do combate), clique **MAPA** (ou clique direito na cena → **Otherside: usar como mapa de região**, se o seu Foundry mostrar). Se a grade não for hexagonal, o módulo oferece trocar; ajuste o tamanho do hexágono na configuração da cena (2 hexágonos = 1 dia de Viagem, 6 h cada).
 3. No painel do mapa, **✎ EDITOR**: PINCEL (terreno, já com o dado de Viagem), AMEAÇA (troca o dado de um hexágono), CONTEÚDO (combate, masmorra, NPC, assentamento ou local; arraste Cena, Diário ou Atores para os campos), REVELAR, GRUPO (põe o token). **CENAS DE BATALHA** escolhe a cena de combate de cada terreno.
 4. Jogadores clicam num hexágono vizinho para votar; a maioria anda em 3 s. O mestre clica para desempatar. O teste de Viagem sai sozinho no 1º passo de cada dia, com Viajante Experiente, Caçador de Tesouros, Prático, Cartografia, Cozinheiro Viajante, Grimório Misterioso e veículo do Piloto.
 5. Hexágono com conteúdo: zoom, card para todos e a cena abre em 4 s (SEGURAR para esperar). Combate: monta os tokens, cria o combate com os heróis e começa. Ao terminar, volta ao mapa sozinho (ou ⟲ VOLTAR AO MAPA).
@@ -80,3 +80,4 @@ Tema, cut-ins (todos / só grandes / só heróis / desligados), cut-in grande do
 - 1.0.1: o palco ficava abaixo da tela no Foundry v14 (a navegação de cenas mede a altura toda). Corrigido. O mestre vê **+ HERÓIS** e **FUNDO** mesmo sem combate criado.
 - 0.23.0: Modo Exploração (teste): mapa de região com grade hexagonal, névoa própria, voto da maioria, marcador de dia e período (6 h por hexágono), teste de Viagem automático com os poderes dos heróis, editor do mestre (terreno, ameaça, conteúdo) e troca de cena com zoom e volta ao mapa.
 - 0.23.1: inimigo não fica mais de cabeça para baixo depois de levar golpe: escala espelhada ou giro errado deixado por animação de outro módulo é corrigido a cada quadro (aviso no console mostra quando acontece).
+- 0.23.2: botão MAPA na faixa de ferramentas do mestre liga e desliga o Modo Exploração na cena atual (o menu de clique direito da cena não aparecia no v14).

@@ -662,6 +662,7 @@ export class Stage {
   static #gmTools() {
     return `<button type="button" class="osc-tool" data-act="addheroes">+ HERÓIS</button>
       <button type="button" class="osc-tool" data-act="battlebg">FUNDO</button>
+      <button type="button" class="osc-tool" data-act="exploremap" title="Liga ou desliga o Modo Exploração (mapa de região) nesta cena">${canvas?.scene?.getFlag(MODULE_ID, 'explore')?.on ? '✓ MAPA' : 'MAPA'}</button>
       <button type="button" class="osc-tool" data-act="gcheck" title="Pedir um teste a todos os heróis (ex.: escapar de um ataque em área)">TESTE P/ TODOS</button>`;
   }
 
@@ -1901,6 +1902,8 @@ export class Stage {
           return GroupCheck.cancel();
         case 'battlebg':
           return pickBattleBg(canvas?.scene);
+        case 'exploremap':
+          return Hooks.call(`${MODULE_ID}.toggleMap`, canvas?.scene);
         case 'start':
           return FU.startTurn(combat, combat?.combatants.get(b.dataset.id));
         case 'end': {
