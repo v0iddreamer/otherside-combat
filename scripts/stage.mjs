@@ -107,7 +107,7 @@ export class Stage {
         <div class="osc-strip"></div>
         <div class="osc-grp" data-grp="party"><div class="osc-cards"></div></div>
         <div class="osc-grp" data-grp="hero">
-          <div class="osc-bust" hidden><div class="osc-bust-band"></div><div class="osc-bust-glow"></div><div class="osc-bust-win"><img class="osc-bust-img" alt=""></div><div class="osc-bust-tag">[ ARTE DO ATOR · TORSO ]</div><div class="osc-bust-plate"></div></div>
+          <div class="osc-bust" hidden><div class="osc-bust-band"></div><div class="osc-bust-glow"></div><div class="osc-bust-frame"></div><div class="osc-bust-win"><img class="osc-bust-img" alt=""></div><div class="osc-bust-tag">[ ARTE DO ATOR · TORSO ]</div><div class="osc-bust-plate"></div></div>
           <div class="osc-fan"></div>
           <div class="osc-watch" hidden></div>
           <div class="osc-def" hidden></div>
@@ -1626,6 +1626,11 @@ export class Stage {
   /* Organizar: os três blocos podem ser arrastados, sem encostar     */
   /* ---------------------------------------------------------------- */
   static #saved() {
+    // 0.22.0: a Transmissão usa o ORGANIZAR do mestre (blocos no mesmo lugar da tela dele)
+    if (isStreamUser() && setting('streamFollowsGm') !== false) {
+      const g = setting('gmPersonal')?._layout;
+      if (g && typeof g === 'object') return g;
+    }
     if (!this.#layout) {
       try {
         this.#layout = foundry.utils.deepClone(game.settings.get(MODULE_ID, 'layout') ?? {});

@@ -1579,3 +1579,22 @@ body.osc-stream-user .osc-stream-exit { display: none !important; }
 .osc-def-p { margin-right: 14px; }
 .osc-bust.is-in .osc-bust-band { animation-name: osc-band-in2; }
 @keyframes osc-band-in2 { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+
+/* 0.22.0 · quadro do retrato inclinado (mesma inclinação do leque); a cabeça pode sair por cima */
+.osc-bust-band { display: none; }
+.osc-bust-frame { position: absolute; left: 6px; bottom: 46px; width: 288px; height: 250px; pointer-events: none;
+  transform: skewX(calc(var(--rot) * -8deg)); transform-origin: 50% 100%;
+  border: 3px solid var(--accent); box-shadow: 0 0 18px color-mix(in srgb, var(--accent) 60%, transparent), 5px 5px 0 var(--ink-dark);
+  background:
+    repeating-linear-gradient(0deg, rgba(0, 0, 0, .22) 0 2px, transparent 2px 5px),
+    radial-gradient(120% 90% at 30% 100%, color-mix(in srgb, var(--accent) 55%, transparent), transparent 70%),
+    linear-gradient(160deg, color-mix(in srgb, var(--halo, var(--accent)) 30%, var(--panel)), var(--panel)); }
+.osc-bust-frame::before, .osc-bust-frame::after { content: ""; position: absolute; width: 22px; height: 22px; border: 3px solid #fff; }
+.osc-bust-frame::before { left: -9px; top: -9px; border-right: 0; border-bottom: 0; }
+.osc-bust-frame::after { right: -9px; bottom: -9px; border-left: 0; border-top: 0; }
+/* recorte: lados e base seguem o quadro inclinado; em cima fica aberto (a cabeça passa da borda) */
+.osc-bust-win { overflow: visible; clip-path: polygon(calc(6px + 8%) -40%, calc(100% - 6px + 8%) -40%, calc(100% - 6px) 100%, 6px 100%); }
+#osc-root[data-theme="classic"] .osc-bust-win, #osc-root[data-theme="terminal"] .osc-bust-win { clip-path: polygon(6px -40%, calc(100% - 6px) -40%, calc(100% - 6px) 100%, 6px 100%); }
+.osc-bust.is-in .osc-bust-frame { animation: osc-frame-in .45s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes osc-frame-in { from { clip-path: inset(100% 0 0 0); } to { clip-path: inset(-20px); } }
+#osc-root[data-narrow="1"] .osc-bust-frame { width: 250px; height: 216px; }

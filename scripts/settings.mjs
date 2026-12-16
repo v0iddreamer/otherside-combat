@@ -56,7 +56,7 @@ export function registerSettings(onChange) {
   game.settings.register(MODULE_ID, 'gmPersonal', { scope: 'world', config: false, type: Object, default: {}, onChange });
   world('foeIdle', 'Tokens dos inimigos animados', 'Durante o combate, os tokens das criaturas respiram de leve, avançam um pouco na vez delas e tremem ao levar dano. Só o desenho mexe; a posição no mapa não muda.', Boolean, true);
   world('streamFollowsGm', 'Transmissão usa a personalização do mestre', 'A tela do usuário Transmissão (OBS) copia o tema, as cores e as fontes que o mestre escolheu em PERSONALIZAR.', Boolean, true);
-  game.settings.register(MODULE_ID, 'layout', { scope: 'client', config: false, type: Object, default: {} });
+  game.settings.register(MODULE_ID, 'layout', { scope: 'client', config: false, type: Object, default: {}, onChange });
   client('uiScale', 'Tamanho da interface (só para você)', 'Ajuste fino do tamanho, em %.', Number, 100, { range: { min: 70, max: 140, step: 5 } });
 }
 

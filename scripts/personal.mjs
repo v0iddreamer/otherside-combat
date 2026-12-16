@@ -51,7 +51,7 @@ export async function shareGmPersonal(p = null) {
   if (first && first.id !== game.user.id) return;
   let mine = p;
   try {
-    mine = { ...(mine ?? game.settings.get(MODULE_ID, 'personal') ?? {}), _uiScale: Number(setting('uiScale')) || 100, _bigText: setting('bigText') !== false };
+    mine = { ...(mine ?? game.settings.get(MODULE_ID, 'personal') ?? {}), _uiScale: Number(setting('uiScale')) || 100, _bigText: setting('bigText') !== false, _layout: foundry.utils.deepClone(setting('layout') ?? {}) };
     const cur = game.settings.get(MODULE_ID, 'gmPersonal') ?? {};
     if (JSON.stringify(cur) === JSON.stringify(mine)) return;
     await game.settings.set(MODULE_ID, 'gmPersonal', foundry.utils.deepClone(mine));
