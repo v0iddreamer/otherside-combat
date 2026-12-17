@@ -12,6 +12,7 @@
  */
 import { MODULE_ID, esc, setting, isStreamUser } from './util.mjs';
 import { TERRAINS, DEFAULT_TERRAIN, DICE, THREAT, partyHeroes, travelMods, finalDie, hazardDamage } from './explore-travel.mjs';
+import { ideaTable, HAZARD_RULE, DISCOVERY_RULE } from './explore-tables.mjs';
 import { Bus } from './core/bus.mjs';
 import { quiet } from './core/log.mjs';
 
@@ -754,11 +755,53 @@ export const Explore = {
     const sub = ct ? TYPES[ct.type] : 'o mestre descreve o que acontece';
     const canOpen = !!ct && (!!ct.ref || (ct.type === 'combate' && ct.actors?.length));
     const ev = { t: 'xevent', s: canvas.scene.id, k, kind, title, top, sub, auto: canOpen ? Date.now() + AUTO_OPEN : 0, grimoire: roll?.grimoire ?? [] };
-    this.event = { ...ev, ct, roll, canOpen };
+    // 0.23.7: sem conteúdo ligado, o mestre recebe uma sugestão das tabelas de perigo/descoberta (só ele vê)
+    const idea = !ct && (kind === 'perigo' || kind === 'descoberta') ? await this._rollIdea(kind) : null;
+    this.event = { ...ev, ct, roll, canOpen, idea };
     Bus.emit(ev.t, ev);
     this._showEvent(ev);
     clearTimeout(this._autoTimer);
     if (canOpen) this._autoTimer = setTimeout(() => this.openScene(), AUTO_OPEN);
+  },
+  async _rollIdea(kind, n = null) {
+    const rows = ideaTable(kind);
+    if (!n) n = (await new Roll('1d20').evaluate()).total;
+    const row = rows[n - 1] ?? rows[0];
+    const heroes = this.heroes();
+    const level = Math.max(1, ...heroes.map((a) => Number(a.system?.level?.value ?? 1)));
+    return { kind, n, title: row.title, text: row.text, level, dmg: kind === 'perigo' ? hazardDamage(level) : null };
+  },
+  async _pickIdea() {
+    const kind = this.event?.idea?.kind;
+    if (!kind) return;
+    const rows = ideaTable(kind);
+    const DialogV2 = foundry.applications.api.DialogV2;
+    const list = rows.map((r, i) => `<button type="button" class="osc-xidea-pick" data-n="${i + 1}"><b>${i + 1}</b> ${esc(r.title)}<span>${esc(r.text)}</span></button>`).join('');
+    let n = null;
+    await DialogV2.wait({
+      window: { title: kind === 'perigo' ? 'Perigos de Viagem (d20)' : 'Descobertas de Viagem (d20)' },
+      position: { width: 560 },
+      content: `<div class="osc-xidea-list">${list}</div>`,
+      buttons: [{ action: 'cancel', label: 'Cancelar', callback: () => null }],
+      render: (_ev, dlg) => {
+        const el = dlg?.element ?? _ev?.target?.element;
+        el?.querySelectorAll('.osc-xidea-pick').forEach((b) => b.addEventListener('click', () => {
+          n = Number(b.dataset.n);
+          dlg.close();
+        }));
+      },
+    }).catch((err) => quiet('explore: lista de sugestões', err));
+    if (!n || !this.event?.idea) return;
+    this.event = { ...this.event, idea: await this._rollIdea(kind, n) };
+    this.refresh();
+  },
+  _showIdea() {
+    const i = this.event?.idea;
+    if (!i || !game.user.isGM) return;
+    this.event = { ...this.event, title: i.title, sub: i.text, idea: { ...i, shown: true } };
+    const { ct: _c, roll: _r, idea: _i, ...pub } = this.event;
+    Bus.emit('xevent', pub);
+    this.refresh();
   },
   _showEvent(ev) {
     this.event = { ...(this.event ?? {}), ...ev };
@@ -957,14 +1000,38 @@ export const Explore = {
     if (a === 'hold' && gm) {
       clearTimeout(this._autoTimer);
       this.event = { ...this.event, auto: 0 };
-      Bus.emit('xevent', { ...this.event, ct: undefined, roll: undefined });
+      Bus.emit('xevent', { ...this.event, ct: undefined, roll: undefined, idea: undefined });
       return this.refresh();
     }
     if (a === 'close') return this.closeEvent(gm);
     if (a === 'carto' && gm) return this.rerollCarto();
+    if (a === 'idea-re' && gm && this.event?.idea) {
+      return this._rollIdea(this.event.idea.kind).then((idea) => {
+        this.event = { ...this.event, idea };
+        this.refresh();
+      });
+    }
+    if (a === 'idea-list' && gm) return this._pickIdea();
+    if (a === 'idea-show' && gm) return this._showIdea();
     if (a === 'back' && gm) return this.goBack();
   },
 
+  _ideaHtml(i) {
+    const rule = i.kind === 'perigo' ? HAZARD_RULE : DISCOVERY_RULE;
+    const dmg = i.dmg ? `<div class="osc-xidea-dmg">DANO (nível ${i.level}) · fraco ${i.dmg[0]} · forte ${i.dmg[1]} · intenso ${i.dmg[2]}</div>` : '';
+    return `<div class="osc-xidea">
+      <div class="osc-xk">SÓ VOCÊ VÊ · SUGESTÃO d20 → ${i.n}</div>
+      <div class="osc-xidea-t">${esc(i.title)}</div>
+      <div class="osc-xidea-p">${esc(i.text)}</div>
+      ${dmg}
+      <div class="osc-xidea-r">${esc(rule)}</div>
+      <div class="osc-xev-btns">
+        <button class="osc-xb sm" data-x="idea-re">OUTRA</button>
+        <button class="osc-xb sm" data-x="idea-list">ESCOLHER DA LISTA</button>
+        ${i.shown ? '' : '<button class="osc-xb sm" data-x="idea-show">MOSTRAR AOS JOGADORES</button>'}
+      </div>
+    </div>`;
+  },
   refresh(redraw = false) {
     if (!this.root) return;
     if (redraw) this._redrawLayer();
@@ -1035,6 +1102,7 @@ export const Explore = {
           ${this.event.roll?.cartoOk ? '<button class="osc-xb" data-x="carto">CARTOGRAFIA: ROLAR DE NOVO</button>' : ''}
           <button class="osc-xb" data-x="close">FECHAR</button></div>` : ''}
         ${gm && this.event.ct?.note ? `<div class="osc-xev-note">${esc(this.event.ct.note)}</div>` : ''}
+        ${gm && this.event.idea ? this._ideaHtml(this.event.idea) : ''}
       </div>`;
     }
     if ((this.event?.auto || this.countdown) && !this._ticking) {
