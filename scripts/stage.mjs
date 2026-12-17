@@ -24,7 +24,7 @@ const LAYOUT_LABEL = { foes: 'VIDA DOS INIMIGOS', hero: 'RETRATO E MENU DO HERÓ
 const LAYOUT_GAP = 12; // folga mínima entre blocos (px do palco)
 // área mínima de cada bloco, mesmo vazio (o retrato só aparece na vez do herói, mas o lugar dele é reservado)
 const LAYOUT_MIN = {
-  foes: (W, H) => ({ x: 30, y: 24, w: 380, h: 90 }),
+  foes: (_W, _H) => ({ x: 30, y: 24, w: 380, h: 90 }),
   hero: (W, H) => ({ x: 0, y: H - 420, w: 300, h: 420 }),
   party: (W, H) => ({ x: W - 22 - 470, y: H - 22 - 150, w: 470, h: 150 }),
 };
@@ -666,7 +666,7 @@ export class Stage {
       <button type="button" class="osc-tool" data-act="gcheck" title="Pedir um teste a todos os heróis (ex.: escapar de um ataque em área)">TESTE P/ TODOS</button>`;
   }
 
-  static #strip(combat, party, active) {
+  static #strip(combat, party, _active) {
     const side = FU.currentSide(combat);
     const heroesSide = side === FU.FRIENDLY;
     const sideTxt = side ? (heroesSide ? 'VEZ DOS HERÓIS' : 'VEZ DOS INIMIGOS') : '';
@@ -1064,7 +1064,7 @@ export class Stage {
   }
 
   /* ---- cards do grupo (canto de baixo à direita) ---- */
-  static #cards(combat, party, active) {
+  static #cards(combat, party, _active) {
     const pick = this.picking;
     const focus = this.focusTargets();
     return party
