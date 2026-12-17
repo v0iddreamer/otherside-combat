@@ -12,6 +12,7 @@
  */
 import { MODULE_ID, esc, setting, isStreamUser } from './util.mjs';
 import { TERRAINS, DEFAULT_TERRAIN, DICE, THREAT, partyHeroes, travelMods, finalDie, hazardDamage } from './explore-travel.mjs';
+import { ideaTable, HAZARD_RULE, DISCOVERY_RULE } from './explore-tables.mjs';
 import { Bus } from './core/bus.mjs';
 import { quiet } from './core/log.mjs';
 
@@ -137,6 +138,7 @@ export const Explore = {
       party: s.party ?? null,
       t0: Number.isFinite(s.t0) ? s.t0 : 0,
       lastDay: s.lastDay ?? 0,
+      legs: Number(s.legs) || 0, // hexágonos andados desde o último teste (2 = 1 dia de Viagem)
       carto: !!s.carto,
       locked: !!s.locked,
       log: Array.isArray(s.log) ? s.log : [],
@@ -690,16 +692,16 @@ export const Explore = {
       const before = this.clock();
       const heroes = this.heroes();
       const mods = travelMods(heroes);
-      // teste de Viagem: 1º passo de cada dia
+      // 0.23.6: teste de Viagem a cada dia de Viagem = 2 hexágonos (no 1º passo de cada par), não por dia do calendário
       let roll = null;
-      if (st.lastDay !== before.day) roll = await this.travelRoll(Math.max(this.dieOf(from), this.dieOf(k)), mods, heroes);
+      if (st.legs % 2 === 0) roll = await this.travelRoll(Math.max(this.dieOf(from), this.dieOf(k)), mods, heroes);
       const c = canvas.grid.getCenterPoint(parse(k));
       await t.document.update({ x: c.x - t.w / 2, y: c.y - t.h / 2 });
       const visited = [...st.visited.filter((v) => v !== k), k];
       const terr = TERRAINS[this.terrainOf(k)]?.label ?? '';
       const log = [...st.log, { d: before.day, p: before.per, txt: `→ ${terr}` }].slice(-40);
       if (roll) log.push({ d: before.day, p: before.per, txt: `Viagem d${roll.die} → ${roll.total}${roll.kind ? ` · ${roll.kind === 'perigo' ? 'PERIGO' : 'DESCOBERTA'}` : ''}` });
-      await this.save({ visited, log: log.slice(-40), lastDay: roll ? before.day : st.lastDay });
+      await this.save({ visited, log: log.slice(-40), legs: (st.legs + 1) % 2 });
       await game.time.advance((6 / Math.max(1, mods.mult)) * HOUR);
       this._emitPan(c, 1);
       const after = this.clock();
@@ -753,11 +755,53 @@ export const Explore = {
     const sub = ct ? TYPES[ct.type] : 'o mestre descreve o que acontece';
     const canOpen = !!ct && (!!ct.ref || (ct.type === 'combate' && ct.actors?.length));
     const ev = { t: 'xevent', s: canvas.scene.id, k, kind, title, top, sub, auto: canOpen ? Date.now() + AUTO_OPEN : 0, grimoire: roll?.grimoire ?? [] };
-    this.event = { ...ev, ct, roll, canOpen };
+    // 0.23.7: sem conteúdo ligado, o mestre recebe uma sugestão das tabelas de perigo/descoberta (só ele vê)
+    const idea = !ct && (kind === 'perigo' || kind === 'descoberta') ? await this._rollIdea(kind) : null;
+    this.event = { ...ev, ct, roll, canOpen, idea };
     Bus.emit(ev.t, ev);
     this._showEvent(ev);
     clearTimeout(this._autoTimer);
     if (canOpen) this._autoTimer = setTimeout(() => this.openScene(), AUTO_OPEN);
+  },
+  async _rollIdea(kind, n = null) {
+    const rows = ideaTable(kind);
+    if (!n) n = (await new Roll('1d20').evaluate()).total;
+    const row = rows[n - 1] ?? rows[0];
+    const heroes = this.heroes();
+    const level = Math.max(1, ...heroes.map((a) => Number(a.system?.level?.value ?? 1)));
+    return { kind, n, title: row.title, text: row.text, level, dmg: kind === 'perigo' ? hazardDamage(level) : null };
+  },
+  async _pickIdea() {
+    const kind = this.event?.idea?.kind;
+    if (!kind) return;
+    const rows = ideaTable(kind);
+    const DialogV2 = foundry.applications.api.DialogV2;
+    const list = rows.map((r, i) => `<button type="button" class="osc-xidea-pick" data-n="${i + 1}"><b>${i + 1}</b> ${esc(r.title)}<span>${esc(r.text)}</span></button>`).join('');
+    let n = null;
+    await DialogV2.wait({
+      window: { title: kind === 'perigo' ? 'Perigos de Viagem (d20)' : 'Descobertas de Viagem (d20)' },
+      position: { width: 560 },
+      content: `<div class="osc-xidea-list">${list}</div>`,
+      buttons: [{ action: 'cancel', label: 'Cancelar', callback: () => null }],
+      render: (_ev, dlg) => {
+        const el = dlg?.element ?? _ev?.target?.element;
+        el?.querySelectorAll('.osc-xidea-pick').forEach((b) => b.addEventListener('click', () => {
+          n = Number(b.dataset.n);
+          dlg.close();
+        }));
+      },
+    }).catch((err) => quiet('explore: lista de sugestões', err));
+    if (!n || !this.event?.idea) return;
+    this.event = { ...this.event, idea: await this._rollIdea(kind, n) };
+    this.refresh();
+  },
+  _showIdea() {
+    const i = this.event?.idea;
+    if (!i || !game.user.isGM) return;
+    this.event = { ...this.event, title: i.title, sub: i.text, idea: { ...i, shown: true } };
+    const { ct: _c, roll: _r, idea: _i, ...pub } = this.event;
+    Bus.emit('xevent', pub);
+    this.refresh();
   },
   _showEvent(ev) {
     this.event = { ...(this.event ?? {}), ...ev };
@@ -892,7 +936,7 @@ export const Explore = {
     const next = Math.ceil((dt + 1) / (24 * HOUR)) * 24 * HOUR;
     await game.time.advance(next - dt);
     const log = [...st.log, { ...this._now(), txt: 'Descanso: começa um novo dia' }].slice(-40);
-    await this.save({ carto: false, log });
+    await this.save({ carto: false, log, legs: 0 });
   },
 
   /* ------------------------------------------------------------ socket */
@@ -950,20 +994,44 @@ export const Explore = {
     if (a === 'roll' && gm) {
       const here = this.partyHex();
       const heroes = this.heroes();
-      if (here) return this.travelRoll(this.dieOf(here), travelMods(heroes), heroes).then((r) => this.save({ lastDay: this.clock().day }).then(() => (r.kind ? this.openEvent(here, null, r) : null)));
+      if (here) return this.travelRoll(this.dieOf(here), travelMods(heroes), heroes).then((r) => this.save({ legs: 1 }).then(() => (r.kind ? this.openEvent(here, null, r) : null)));
     }
     if (a === 'open' && gm) return this.openScene();
     if (a === 'hold' && gm) {
       clearTimeout(this._autoTimer);
       this.event = { ...this.event, auto: 0 };
-      Bus.emit('xevent', { ...this.event, ct: undefined, roll: undefined });
+      Bus.emit('xevent', { ...this.event, ct: undefined, roll: undefined, idea: undefined });
       return this.refresh();
     }
     if (a === 'close') return this.closeEvent(gm);
     if (a === 'carto' && gm) return this.rerollCarto();
+    if (a === 'idea-re' && gm && this.event?.idea) {
+      return this._rollIdea(this.event.idea.kind).then((idea) => {
+        this.event = { ...this.event, idea };
+        this.refresh();
+      });
+    }
+    if (a === 'idea-list' && gm) return this._pickIdea();
+    if (a === 'idea-show' && gm) return this._showIdea();
     if (a === 'back' && gm) return this.goBack();
   },
 
+  _ideaHtml(i) {
+    const rule = i.kind === 'perigo' ? HAZARD_RULE : DISCOVERY_RULE;
+    const dmg = i.dmg ? `<div class="osc-xidea-dmg">DANO (nível ${i.level}) · fraco ${i.dmg[0]} · forte ${i.dmg[1]} · intenso ${i.dmg[2]}</div>` : '';
+    return `<div class="osc-xidea">
+      <div class="osc-xk">SÓ VOCÊ VÊ · SUGESTÃO d20 → ${i.n}</div>
+      <div class="osc-xidea-t">${esc(i.title)}</div>
+      <div class="osc-xidea-p">${esc(i.text)}</div>
+      ${dmg}
+      <div class="osc-xidea-r">${esc(rule)}</div>
+      <div class="osc-xev-btns">
+        <button class="osc-xb sm" data-x="idea-re">OUTRA</button>
+        <button class="osc-xb sm" data-x="idea-list">ESCOLHER DA LISTA</button>
+        ${i.shown ? '' : '<button class="osc-xb sm" data-x="idea-show">MOSTRAR AOS JOGADORES</button>'}
+      </div>
+    </div>`;
+  },
   refresh(redraw = false) {
     if (!this.root) return;
     if (redraw) this._redrawLayer();
@@ -999,7 +1067,7 @@ export const Explore = {
     const fin = finalDie(base, mods);
     const pips = PERIODS.map((p, i) => `<span class="osc-xpip ${i === clk.per ? 'on' : i < clk.per ? 'past' : ''}"><i></i>${p.slice(0, 7)}</span>`).join('');
     const sun = clk.per <= 1 ? '☀' : '☾';
-    const nextTest = st.lastDay !== clk.day ? 'NO PRÓXIMO PASSO' : 'AMANHÃ';
+    const nextTest = st.legs % 2 === 0 ? 'NO PRÓXIMO PASSO' : 'DAQUI A 2 PASSOS';
     const modsHtml = [
       mods.stepDown ? `<div><b class="c1">Viajante Experiente</b> · ${esc(mods.stepDown)} · dado −1</div>` : '',
       mods.discoverBy ? `<div><b class="c2">Caçador de Tesouros</b> · ${esc(mods.discoverBy)} · descoberta 1–${mods.discover}</div>` : '',
@@ -1034,6 +1102,7 @@ export const Explore = {
           ${this.event.roll?.cartoOk ? '<button class="osc-xb" data-x="carto">CARTOGRAFIA: ROLAR DE NOVO</button>' : ''}
           <button class="osc-xb" data-x="close">FECHAR</button></div>` : ''}
         ${gm && this.event.ct?.note ? `<div class="osc-xev-note">${esc(this.event.ct.note)}</div>` : ''}
+        ${gm && this.event.idea ? this._ideaHtml(this.event.idea) : ''}
       </div>`;
     }
     if ((this.event?.auto || this.countdown) && !this._ticking) {

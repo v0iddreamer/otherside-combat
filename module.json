@@ -2,7 +2,7 @@
   "id": "otherside-combat",
   "title": "Otherside — Combate e Exploração JRPG (Fabula Ultima)",
   "description": "Interface de combate estilo JRPG para Fabula Ultima: busto do herói da vez, comandos em leque, cards do grupo, banner do chefe com Pontos de Ultima, faixa de rodada, cut-ins para todos, arte de crítico e fumble, fundo de batalha por cena e temas trocáveis.",
-  "version": "0.23.5",
+  "version": "0.23.7",
   "authors": [
     {
       "name": "Luan"
@@ -33,5 +33,5 @@
   "socket": true,
   "url": "https://github.com/v0iddreamer/otherside-combat",
   "manifest": "https://github.com/v0iddreamer/otherside-combat/releases/latest/download/module.json",
-  "download": "https://github.com/v0iddreamer/otherside-combat/releases/download/v0.23.5/otherside-combat.zip"
+  "download": "https://github.com/v0iddreamer/otherside-combat/releases/download/v0.23.7/otherside-combat.zip"
 }
