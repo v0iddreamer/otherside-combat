@@ -12,6 +12,7 @@ import { registerBroadcastSettings, initBroadcast } from './broadcast.mjs';
 import { shareGmPersonal } from './personal.mjs';
 import { initFoeIdle, updateFoeIdle } from './foe-idle.mjs';
 import { Explore } from './explore.mjs';
+import { diagnose, quickCheck } from './core/diagnostics.mjs';
 
 Hooks.once('init', () => {
   Explore.registerSettings();
@@ -75,6 +76,7 @@ Hooks.once('ready', () => {
   initFoeIdle();
   Explore.init(Stage.root);
   bindUiSounds(Stage.root);
+  quickCheck();
   game.modules.get(MODULE_ID).api = {
     refresh: () => Stage.refresh(),
     /** Diagnóstico das animações do Azure Fabula */
@@ -98,6 +100,8 @@ Hooks.once('ready', () => {
     sfx,
     /** Exploração: api.explore.enable(cena), api.explore.step('i,j') */
     explore: Explore,
+    /** Confere o que o módulo usa do Foundry, do FU e do Azure: api.diagnose() */
+    diagnose,
   };
   console.log(`${MODULE_ID} | pronto (tema: ${setting('theme')})`);
 });

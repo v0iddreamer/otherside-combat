@@ -1,0 +1,14 @@
+{
+  "name": "otherside-combat",
+  "private": true,
+  "description": "Ferramentas de desenvolvimento do módulo (não vão para o zip do Foundry).",
+  "type": "module",
+  "scripts": {
+    "lint": "eslint scripts tools",
+    "check": "node tools/check.mjs && eslint scripts tools"
+  },
+  "devDependencies": {
+    "eslint": "^9.39.0",
+    "globals": "^16.0.0"
+  }
+}
