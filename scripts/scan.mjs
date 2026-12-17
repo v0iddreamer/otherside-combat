@@ -9,8 +9,9 @@
 import { MODULE_ID, esc, num, setting } from './util.mjs';
 import * as FU from './fu.mjs';
 import { sfx } from './sfx.mjs';
+import { Bus } from './core/bus.mjs';
+import { quiet } from './core/log.mjs';
 
-const CH = `module.${MODULE_ID}`;
 const ELEM = [
   ['physical', 'FÍSICO'], ['air', 'AR'], ['bolt', 'RAIO'], ['dark', 'TREVAS'], ['earth', 'TERRA'],
   ['fire', 'FOGO'], ['ice', 'GELO'], ['light', 'LUZ'], ['poison', 'VENENO'],
@@ -26,8 +27,8 @@ function tiers() {
   let revised = false;
   try {
     revised = !!game.settings.get('projectfu', 'useRevisedStudyRule');
-  } catch (_e) {
-    /* sem a regra */
+  } catch (err) {
+    quiet('scan: sem a regra', err);
   }
   return revised ? [7, 10, 13] : [10, 13, 16];
 }
@@ -117,16 +118,12 @@ export function initScan() {
       if (!targets.length) return;
       const m = { t: 'scan', targets, result: num(ev.result), who: ev.actor?.name ?? '' };
       fromPayload(m);
-      game.socket.emit(CH, m);
+      Bus.emit('scan', m);
     } catch (err) {
       console.warn(`${MODULE_ID} | ficha do inimigo`, err);
     }
   });
-  try {
-    game.socket.on(CH, (m) => m?.t === 'scan' && fromPayload(m));
-  } catch (_e) {
-    /* sem socket */
-  }
+  Bus.on('scan', fromPayload);
 }
 
 /** Para testar no console: game.modules.get('otherside-combat').api.scan(actor, 16) */

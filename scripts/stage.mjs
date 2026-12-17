@@ -15,6 +15,8 @@ import { fitArt, fitAll, frameAttr } from './art-fit.mjs';
 import { openFrameEditor } from './frame-editor.mjs';
 import { applyPersonal, pset, openPersonalize } from './personal.mjs';
 import { recordHp } from './battle-stats.mjs';
+import { Bus } from './core/bus.mjs';
+import { quiet } from './core/log.mjs';
 
 const DESIGN_W = 1280;
 const DESIGN_H = 720;
@@ -176,8 +178,8 @@ export class Stage {
       watch();
       Hooks.on('renderSidebar', watch);
       Hooks.on('canvasReady', watch);
-    } catch (_e) {
-      /* sem ResizeObserver */
+    } catch (err) {
+      quiet('stage: sem ResizeObserver', err);
     }
     Hooks.on('createChatMessage', (msg) => this.#attackFx(msg));
     Hooks.on('createChatMessage', (msg) => this.#rememberTargets(msg));
@@ -559,16 +561,16 @@ export class Stage {
     this.root.dataset.foeturn = '0';
     try {
       grayCanvas(false);
-    } catch (_e) {
-      /* nada */
+    } catch (err) {
+      quiet('stage', err);
     }
   }
 
   static #calm() {
     try {
       if (game.settings.get(MODULE_ID, 'reduceFx')) return true;
-    } catch (_e) {
-      /* nada */
+    } catch (err) {
+      quiet('stage', err);
     }
     return !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   }
@@ -801,8 +803,8 @@ export class Stage {
         });
       }
       this.refresh();
-    } catch (_e) {
-      /* nada */
+    } catch (err) {
+      quiet('stage', err);
     }
   }
 
@@ -1342,7 +1344,8 @@ export class Stage {
         w: (p2.x - p1.x) / s,
         h: (p2.y - p1.y) / s,
       };
-    } catch (_e) {
+    } catch (err) {
+      quiet('stage: posição do token', err);
       return null;
     }
   }
@@ -1800,8 +1803,8 @@ export class Stage {
       this.lastTargets = new Set([...this.lastTargets, this.#targetKey(actor)]);
       try {
         this.render();
-      } catch (_e) {
-        /* nada */
+      } catch (err) {
+        quiet('stage', err);
       }
     }
     const defP = this.#portraitOf(c.id);
@@ -2209,22 +2212,13 @@ const DMG_ELEM = {
 
 /** Guarda o tipo do último dano de cada ator (e conta para os outros computadores). */
 export function initDamageTypes() {
-  const CH = `module.${MODULE_ID}`;
   const keep = (uuid, type) => uuid && type && Stage.dmgType.set(uuid, { type, at: Date.now() });
   Hooks.on('projectfu.events.damage', (ev) => {
     const uuid = ev?.actor?.uuid ?? ev?.target?.actor?.uuid;
     keep(uuid, ev?.type);
-    try {
-      game.socket.emit(CH, { t: 'dmgtype', uuid, type: ev?.type });
-    } catch (_e) {
-      /* sem socket */
-    }
+    Bus.emit('dmgtype', { uuid, type: ev?.type });
   });
-  try {
-    game.socket.on(CH, (m) => m?.t === 'dmgtype' && keep(m.uuid, m.type));
-  } catch (_e) {
-    /* sem socket */
-  }
+  Bus.on('dmgtype', (m) => keep(m.uuid, m.type));
 }
 
 /** Abre as configurações do Foundry já na aba do Otherside. */
@@ -2234,8 +2228,8 @@ async function openSettings() {
     await app.render({ force: true });
     try {
       app.changeTab?.(MODULE_ID, 'categories');
-    } catch (_e) {
-      /* versão sem abas por módulo */
+    } catch (err) {
+      quiet('stage: versão sem abas por módulo', err);
     }
   } catch (err) {
     warn('configurações', err);

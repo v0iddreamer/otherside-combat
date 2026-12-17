@@ -12,6 +12,8 @@
  */
 import { MODULE_ID, warn } from './util.mjs';
 import { recentTargets } from './fu.mjs';
+import { wrap } from './core/patches.mjs';
+import { quiet } from './core/log.mjs';
 
 const AZURE = 'fu-azure-compendia';
 const NONE = '__osc_none__';
@@ -71,29 +73,21 @@ function patchSequencer() {
     const seq = new Sequence();
     const anim = Object.getPrototypeOf(seq.animation());
     const fx = Object.getPrototypeOf(seq.effect());
-    if (!anim.__oscPatched) {
-      const on = anim.on;
-      anim.on = function (target, ...rest) {
-        if (isProxy(target)) {
-          this._playIf = false;
-          return on.call(this, { x: target.x, y: target.y }, ...rest);
-        }
-        return on.call(this, target, ...rest);
-      };
-      anim.__oscPatched = true;
-    }
-    if (!fx.__oscPatched) {
-      const file = fx.file;
-      fx.file = function (inFile, ...rest) {
-        if (inFile === NONE) {
-          this._playIf = false;
-          return file.call(this, 'icons/svg/mystery-man.svg', ...rest);
-        }
-        return file.call(this, inFile, ...rest);
-      };
-      fx.__oscPatched = true;
-    }
-    return true;
+    const a = wrap('sequencer.animation.on', anim, 'on', (on) => function (target, ...rest) {
+      if (isProxy(target)) {
+        this._playIf = false;
+        return on.call(this, { x: target.x, y: target.y }, ...rest);
+      }
+      return on.call(this, target, ...rest);
+    });
+    const b = wrap('sequencer.effect.file', fx, 'file', (file) => function (inFile, ...rest) {
+      if (inFile === NONE) {
+        this._playIf = false;
+        return file.call(this, 'icons/svg/mystery-man.svg', ...rest);
+      }
+      return file.call(this, inFile, ...rest);
+    });
+    return a && b;
   } catch (err) {
     warn('ponte Azure: não consegui ajustar o Sequencer', err);
     return false;
@@ -200,8 +194,8 @@ function watchErrors() {
       if (Date.now() - lastEventAt > 4000) return;
       console.log(`${MODULE_ID} | Sequencer tocando sequência com ${seq?.sections?.length ?? '?'} partes`);
     });
-  } catch (_e) {
-    /* nada */
+  } catch (err) {
+    quiet('azure-bridge', err);
   }
 }
 
@@ -213,16 +207,14 @@ export function initAzureBridge() {
   watchErrors();
   patchSequencer(); // se falhar, ainda dá para animar o que não precisa de token real
   // Antes de qualquer ouvinte (o Azure se inscreve no init dele): o evento é ajustado na própria chamada do hook.
+  // Exceção documentada (docs/ARQUITETURA.md): único remendo no próprio Foundry. O Azure se inscreve
+  // nos hooks do FU antes de nós, então o evento precisa ser ajustado na chamada, não num ouvinte.
+  // Só mexe nos HOOKS do FU listados acima; os outros passam direto.
   const H = foundry.helpers?.Hooks ?? Hooks;
-  if (!H.callAll.__osc) {
-    const orig = H.callAll;
-    const wrapped = function (hook, ...args) {
-      if (HOOKS.includes(hook)) fill(hook, args[0]);
-      return orig.call(this, hook, ...args);
-    };
-    wrapped.__osc = true;
-    H.callAll = wrapped;
-  }
+  wrap('foundry.Hooks.callAll (ponte Azure)', H, 'callAll', (orig) => function (hook, ...args) {
+    if (HOOKS.includes(hook)) fill(hook, args[0]);
+    return orig.call(this, hook, ...args);
+  });
   bridgeOn = true;
   console.log(`${MODULE_ID} | ponte com o Azure Fabula ativa (heróis sem token animam a partir do retrato/card)`);
   return true;

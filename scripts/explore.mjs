@@ -12,8 +12,9 @@
  */
 import { MODULE_ID, esc, setting, isStreamUser } from './util.mjs';
 import { TERRAINS, DEFAULT_TERRAIN, DICE, THREAT, partyHeroes, travelMods, finalDie, hazardDamage } from './explore-travel.mjs';
+import { Bus } from './core/bus.mjs';
+import { quiet } from './core/log.mjs';
 
-const CH = `module.${MODULE_ID}`;
 const FLAG = 'explore';
 const HOUR = 3600;
 const PERIODS = ['MANHÃ', 'TARDE', 'NOITE', 'MADRUGADA'];
@@ -97,7 +98,7 @@ export const Explore = {
     }
 
     Hooks.on(`${MODULE_ID}.toggleMap`, (scene) => this.toggle(scene));
-    game.socket.on(CH, (msg) => this._onSocket(msg));
+    Bus.on(['xvote', 'xcount', 'xclear', 'xevent', 'xclose', 'xpan'], (msg) => this._onSocket(msg));
     Hooks.on('canvasReady', () => {
       this.votes.clear();
       this.countdown = null;
@@ -190,7 +191,8 @@ export const Explore = {
   neighbors(k) {
     try {
       return canvas.grid.getAdjacentOffsets(parse(k)).map(keyOf).filter((n) => this._inside(n));
-    } catch (_e) {
+    } catch (err) {
+      quiet('explore: vizinhos do hexágono', err);
       return [];
     }
   },
@@ -317,8 +319,8 @@ export const Explore = {
   _drawLayer() {
     try {
       this.layer?.destroy({ children: true });
-    } catch (_e) {
-      /* nada */
+    } catch (err) {
+      quiet('explore', err);
     }
     this.layer = null;
     if (!canvas?.ready) return;
@@ -337,8 +339,8 @@ export const Explore = {
     L.fog = g('fog');
     try {
       L.fog.filters = [new PIXI.BlurFilter(6)];
-    } catch (_e) {
-      /* sem filtro */
+    } catch (err) {
+      quiet('explore: sem filtro', err);
     }
     const r = canvas.dimensions.sceneRect;
     L.clouds = new PIXI.TilingSprite(this._cloudTexture(), r.width, r.height);
@@ -467,7 +469,8 @@ export const Explore = {
         if (typeof canvas.canvasCoordinatesFromClient === 'function') return canvas.canvasCoordinatesFromClient({ x: ev.clientX, y: ev.clientY });
         const r = board().getBoundingClientRect();
         return canvas.stage.toLocal(new PIXI.Point(ev.clientX - r.left, ev.clientY - r.top));
-      } catch (_e) {
+      } catch (err) {
+        quiet('explore: ponto do clique', err);
         return null;
       }
     };
@@ -640,7 +643,7 @@ export const Explore = {
     if (isStreamUser()) return;
     const mine = this.votes.get(game.user.id) === k ? null : k;
     this._applyVote(game.user.id, mine);
-    game.socket.emit(CH, { t: 'xvote', u: game.user.id, k: mine, s: canvas.scene.id });
+    Bus.emit('xvote', { u: game.user.id, k: mine, s: canvas.scene.id });
   },
   _applyVote(u, k) {
     if (k) this.votes.set(u, k);
@@ -669,7 +672,7 @@ export const Explore = {
     if (win === this.countdown?.k) return;
     clearTimeout(this._voteTimer);
     this.countdown = win ? { k: win, at: Date.now() + VOTE_DELAY } : null;
-    game.socket.emit(CH, { t: 'xcount', c: this.countdown, s: canvas.scene.id });
+    Bus.emit('xcount', { c: this.countdown, s: canvas.scene.id });
     if (win) this._voteTimer = setTimeout(() => this.step(win), VOTE_DELAY);
   },
   async step(k) {
@@ -681,7 +684,7 @@ export const Explore = {
     clearTimeout(this._voteTimer);
     this.votes.clear();
     this.countdown = null;
-    game.socket.emit(CH, { t: 'xclear', s: canvas.scene.id });
+    Bus.emit('xclear', { s: canvas.scene.id });
     try {
       const st = this.state();
       const before = this.clock();
@@ -751,7 +754,7 @@ export const Explore = {
     const canOpen = !!ct && (!!ct.ref || (ct.type === 'combate' && ct.actors?.length));
     const ev = { t: 'xevent', s: canvas.scene.id, k, kind, title, top, sub, auto: canOpen ? Date.now() + AUTO_OPEN : 0, grimoire: roll?.grimoire ?? [] };
     this.event = { ...ev, ct, roll, canOpen };
-    game.socket.emit(CH, ev);
+    Bus.emit(ev.t, ev);
     this._showEvent(ev);
     clearTimeout(this._autoTimer);
     if (canOpen) this._autoTimer = setTimeout(() => this.openScene(), AUTO_OPEN);
@@ -766,7 +769,7 @@ export const Explore = {
     clearTimeout(this._autoTimer);
     this.event = null;
     this._evKey = null;
-    if (emit && game.user.isGM) game.socket.emit(CH, { t: 'xclose', s: canvas?.scene?.id });
+    if (emit && game.user.isGM) Bus.emit('xclose', { s: canvas?.scene?.id });
     this.refresh();
   },
   async rerollCarto() {
@@ -798,8 +801,8 @@ export const Explore = {
       const J = foundry.documents?.collections?.Journal ?? globalThis.Journal;
       try {
         await J?.show?.(ref.parent ?? ref, { force: true });
-      } catch (_e) {
-        /* o mestre mostra pelo diário */
+      } catch (err) {
+        quiet('explore: o mestre mostra pelo diário', err);
       }
       return;
     }
@@ -876,7 +879,7 @@ export const Explore = {
   },
   _emitPan(c, scale) {
     canvas.animatePan({ x: c.x, y: c.y, scale, duration: 800 });
-    game.socket.emit(CH, { t: 'xpan', s: canvas.scene.id, x: c.x, y: c.y, scale });
+    Bus.emit('xpan', { s: canvas.scene.id, x: c.x, y: c.y, scale });
   },
   async advance(hours) {
     if (!game.user.isGM) return;
@@ -953,7 +956,7 @@ export const Explore = {
     if (a === 'hold' && gm) {
       clearTimeout(this._autoTimer);
       this.event = { ...this.event, auto: 0 };
-      game.socket.emit(CH, { t: 'xevent', ...this.event, ct: undefined, roll: undefined });
+      Bus.emit('xevent', { ...this.event, ct: undefined, roll: undefined });
       return this.refresh();
     }
     if (a === 'close') return this.closeEvent(gm);

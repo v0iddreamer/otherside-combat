@@ -3,6 +3,7 @@
  * Volume por pessoa (setting client sfxVolume) vezes o volume de interface do Foundry.
  */
 import { MODULE_ID, isStreamUser } from './util.mjs';
+import { quiet } from './core/log.mjs';
 
 let ctx = null;
 let master = null;
@@ -12,8 +13,8 @@ function vol() {
   let v = 0.5;
   try {
     v = (Number(game.settings.get(MODULE_ID, isStreamUser() ? 'streamVolume' : 'sfxVolume')) || 0) / 100;
-  } catch (_e) {
-    /* antes do registro */
+  } catch (err) {
+    quiet('sfx: antes do registro', err);
   }
   let ui = 1;
   try {
@@ -144,8 +145,8 @@ export function sfx(name) {
     }
     if (!audio()) return;
     SOUNDS[name]?.();
-  } catch (_e) {
-    /* som nunca quebra a interface */
+  } catch (err) {
+    quiet('sfx: som nunca quebra a interface', err);
   }
 }
 

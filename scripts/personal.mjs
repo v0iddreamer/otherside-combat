@@ -5,6 +5,8 @@
  */
 import { MODULE_ID, esc, setting, isStreamUser } from './util.mjs';
 import { THEMES } from './settings.mjs';
+import { isActiveGM } from './core/bus.mjs';
+import { quiet } from './core/log.mjs';
 
 export const FONTS = {
   jersey: ['Jersey (pixel largo)', "'OSC Jersey', sans-serif"],
@@ -46,17 +48,15 @@ let preview = null; // durante o painel: { p, s: { uiScale, bigText } }
 
 /** 0.21.0: o mestre publica a personalização dele (setting do mundo) para a tela da Transmissão. */
 export async function shareGmPersonal(p = null) {
-  if (!game.user.isGM) return;
-  const first = game.users.find((u) => u.isGM && u.active);
-  if (first && first.id !== game.user.id) return;
+  if (!game.user.isGM || !isActiveGM()) return;
   let mine = p;
   try {
     mine = { ...(mine ?? game.settings.get(MODULE_ID, 'personal') ?? {}), _uiScale: Number(setting('uiScale')) || 100, _bigText: setting('bigText') !== false, _layout: foundry.utils.deepClone(setting('layout') ?? {}) };
     const cur = game.settings.get(MODULE_ID, 'gmPersonal') ?? {};
     if (JSON.stringify(cur) === JSON.stringify(mine)) return;
     await game.settings.set(MODULE_ID, 'gmPersonal', foundry.utils.deepClone(mine));
-  } catch (_e) {
-    /* sem permissão ou antes do registro */
+  } catch (err) {
+    quiet('personal: sem permissão ou antes do registro', err);
   }
 }
 
@@ -67,8 +67,8 @@ export function getPersonal() {
     saved = game.settings.get(MODULE_ID, 'personal') ?? {};
     // 0.21.0: o usuário Transmissão usa a personalização do mestre (tema, cores, fontes, cantos...)
     if (isStreamUser() && setting('streamFollowsGm') !== false) saved = game.settings.get(MODULE_ID, 'gmPersonal') ?? {};
-  } catch (_e) {
-    /* antes do registro */
+  } catch (err) {
+    quiet('personal: antes do registro', err);
   }
   return { ...DEFAULTS, ...saved, hide: { ...(saved.hide ?? {}) } };
 }

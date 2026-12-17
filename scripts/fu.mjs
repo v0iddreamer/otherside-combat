@@ -3,6 +3,8 @@
  * Tudo que lê combate, turnos, recursos e itens, e tudo que executa ações, passa por aqui.
  */
 import { MODULE_ID, num, warn } from './util.mjs';
+import { wrap, wrapGetter, missing } from './core/patches.mjs';
+import { quiet } from './core/log.mjs';
 
 export const FRIENDLY = 'friendly';
 export const HOSTILE = 'hostile';
@@ -35,24 +37,18 @@ export const isHero = (c) => !!c?.actor && (c.actor.type === 'character' || c.fa
  */
 export function patchFaction() {
   const cls = CONFIG.Combatant?.documentClass;
-  if (!cls) return;
-  let owner = cls.prototype;
-  let desc = null;
-  while (owner && !(desc = Object.getOwnPropertyDescriptor(owner, 'faction'))) owner = Object.getPrototypeOf(owner);
-  if (!desc?.get || desc.get._osc) return;
-  const original = desc.get;
-  const get = function () {
+  if (!cls) return missing('fu.faction', 'CONFIG.Combatant.documentClass não existe');
+  wrapGetter('fu.faction', cls.prototype, 'faction', (original) => function () {
     if (!this.token && this.actor?.type === 'character') return FRIENDLY;
     return original.call(this);
-  };
-  get._osc = true;
-  Object.defineProperty(owner, 'faction', { ...desc, get });
+  });
 }
 
 export function turnsLeftMap(combat) {
   try {
     return combat?.countTurnsLeft?.() ?? {};
-  } catch (_e) {
+  } catch (err) {
+    quiet('fu: contar turnos', err);
     return {};
   }
 }
@@ -333,16 +329,14 @@ function targetData(actor) {
  */
 export function patchTargets() {
   const cfg = game.projectfu?.CheckConfiguration;
-  if (!cfg?.configure) return warn('CheckConfiguration do FU não encontrado: alvos sem token não vão funcionar.');
+  if (!cfg?.configure) return missing('fu.setDefaultTargets', 'CheckConfiguration do FU não encontrado: alvos sem token não vão funcionar');
   let proto;
   try {
     proto = Object.getPrototypeOf(cfg.configure({ additionalData: {}, modifiers: [] }));
   } catch (err) {
-    return warn('não consegui ler CheckConfigurer', err);
+    return missing('fu.setDefaultTargets', `não consegui ler CheckConfigurer: ${err?.message ?? err}`);
   }
-  if (!proto?.setDefaultTargets || proto.setDefaultTargets._osc) return;
-  const original = proto.setDefaultTargets;
-  const patched = function (...args) {
+  wrap('fu.setDefaultTargets', proto, 'setDefaultTargets', (original) => function (...args) {
     const p = pendingTargets;
     if (p && p.until > Date.now()) {
       try {
@@ -352,9 +346,7 @@ export function patchTargets() {
       }
     }
     return original.apply(this, args);
-  };
-  patched._osc = true;
-  proto.setDefaultTargets = patched;
+  });
 }
 
 /** Marca também os tokens (quando existem) para os efeitos visuais de outros módulos. */
@@ -366,8 +358,8 @@ function markTokens(actors) {
       const on = !!t.actor && want.has(t.actor.uuid);
       if (on !== t.isTargeted) t.setTarget(on, { releaseOthers: false });
     }
-  } catch (_e) {
-    /* sem canvas */
+  } catch (err) {
+    quiet('fu: sem canvas', err);
   }
 }
 
@@ -375,8 +367,8 @@ function markTokens(actors) {
 export function clearTargets() {
   try {
     for (const t of [...(game.user.targets ?? [])]) t.setTarget?.(false, { releaseOthers: false, groupSelection: true });
-  } catch (_e) {
-    /* sem canvas */
+  } catch (err) {
+    quiet('fu: sem canvas', err);
   }
 }
 
@@ -435,8 +427,8 @@ export function provoker(actor) {
       const o = e.origin ? fromUuidSync(e.origin) : null;
       const a = o?.actor ?? (o?.documentName === 'Actor' ? o : null);
       if (a) return a;
-    } catch (_e) {
-      /* origem inválida */
+    } catch (err) {
+      quiet('fu: origem inválida', err);
     }
   }
   return true; // provocada, mas sem saber por quem
