@@ -141,12 +141,35 @@ export const Explore = {
       log: Array.isArray(s.log) ? s.log : [],
     };
   },
-  async save(patch, scene = canvas?.scene) {
-    if (!game.user.isGM || !scene) return;
-    const cur = scene.getFlag(MODULE_ID, FLAG) ?? {};
-    // terreno, ameaça e caminho perdem chaves (apagar/desmarcar): troca o objeto inteiro
-    await scene.unsetFlag(MODULE_ID, FLAG);
-    await scene.setFlag(MODULE_ID, FLAG, { ...cur, ...patch });
+  // 0.23.4: gravação em fila e por chave. Antes a flag inteira era apagada e regravada; um traço de pincel
+  // que começava nesse meio-tempo lia o terreno vazio e, ao salvar, apagava o resto da pintura.
+  _queue: Promise.resolve(),
+  _enqueue(fn) {
+    this._queue = this._queue.then(fn).catch((err) => console.error(`${MODULE_ID} | mapa`, err));
+    return this._queue;
+  },
+  /** Campos simples ou listas (visited, log, party, carto...): troca o valor do campo. */
+  save(patch, scene = canvas?.scene) {
+    if (!game.user.isGM || !scene) return Promise.resolve();
+    return this._enqueue(() => {
+      const base = `flags.${MODULE_ID}.${FLAG}`;
+      const upd = {};
+      for (const [k, v] of Object.entries(patch)) upd[`${base}.${k}`] = v;
+      return scene.update(upd);
+    });
+  },
+  /** Mapas por hexágono (terrain, threat): grava só as chaves mudadas; null apaga a chave. */
+  saveKeys(field, map, scene = canvas?.scene) {
+    if (!game.user.isGM || !scene || !Object.keys(map).length) return Promise.resolve();
+    return this._enqueue(() => {
+      const base = `flags.${MODULE_ID}.${FLAG}.${field}`;
+      const upd = {};
+      for (const [k, v] of Object.entries(map)) {
+        if (v === null) upd[`${base}.-=${k}`] = null;
+        else upd[`${base}.${k}`] = v;
+      }
+      return scene.update(upd);
+    });
   },
   partyToken() {
     const st = this.state();
@@ -490,8 +513,8 @@ export const Explore = {
     if (!this._inside(k)) return;
     const st = this.state();
     if (this.tool === 'paint') {
-      this._paintBuf ??= { ...st.terrain };
-      if (this._paintBuf[k] === this.brush) return;
+      this._paintBuf ??= {};
+      if ((this._paintBuf[k] ?? st.terrain[k]) === this.brush) return;
       this._paintBuf[k] = this.brush;
       const L = this.layer;
       const t = TERRAINS[this.brush];
@@ -500,32 +523,35 @@ export const Explore = {
       return;
     }
     if (this.tool === 'reveal') {
-      this._revealBuf ??= new Set(st.visited);
-      if (drag && this._revealBuf.has(k)) return;
-      if (this._revealBuf.has(k) && !drag) this._revealBuf.delete(k);
-      else this._revealBuf.add(k);
+      this._revealBuf ??= new Map(); // hexágono → true (revelar) / false (esconder)
+      const on = this._revealBuf.has(k) ? this._revealBuf.get(k) : st.visited.includes(k);
+      if (drag && on) return;
+      this._revealBuf.set(k, drag ? true : !on);
       if (!drag) this._flushPaint();
       return;
     }
     if (this.tool === 'threat') {
       const cur = Number(st.threat[k]) || 0;
       const idx = cur ? DICE.indexOf(cur) + 1 : 0;
-      const threat = { ...st.threat };
-      if (idx >= DICE.length) delete threat[k];
-      else threat[k] = DICE[idx];
-      this.save({ threat });
+      this.saveKeys('threat', { [k]: idx >= DICE.length ? null : DICE[idx] });
       return;
     }
     if (this.tool === 'content') return this.contentDialog(k);
     if (this.tool === 'party') return this.placeParty(k);
   },
   _flushPaint() {
-    const patch = {};
-    if (this._paintBuf) patch.terrain = this._paintBuf;
-    if (this._revealBuf) patch.visited = [...this._revealBuf];
+    const paint = this._paintBuf;
+    const reveal = this._revealBuf;
     this._paintBuf = null;
     this._revealBuf = null;
-    if (Object.keys(patch).length) this.save(patch);
+    if (paint && Object.keys(paint).length) this.saveKeys('terrain', paint);
+    if (reveal?.size) {
+      this._enqueue(() => {
+        const vis = new Set(this.state().visited);
+        for (const [k, on] of reveal) on ? vis.add(k) : vis.delete(k);
+        return canvas.scene.update({ [`flags.${MODULE_ID}.${FLAG}.visited`]: [...vis] });
+      });
+    }
   },
   async placeParty(k) {
     let t = this.partyToken();
