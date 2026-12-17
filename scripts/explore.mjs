@@ -1,0 +1,1095 @@
+/**
+ * 0.23.0 — Modo Exploração: mapa de região com grade hexagonal do Foundry.
+ *
+ * - Cena marcada como mapa (clique direito na cena → "Otherside: usar como mapa de região").
+ * - Terreno, caminho, diário e tempo ficam em flags da cena. O conteúdo de cada hexágono (segredo)
+ *   fica num diário só do mestre, que os jogadores não recebem.
+ * - Névoa própria: o grupo vê o hexágono onde está, os vizinhos e o que já visitou.
+ * - Jogadores votam no vizinho; maioria move o token do grupo em 3 s. O mestre desempata clicando.
+ * - Cada hexágono = 6 h (um período). Teste de Viagem no 1º passo de cada dia, rolado pelo mestre,
+ *   com os poderes dos heróis aplicados. Hexágono com conteúdo: zoom, card e a cena abre sozinha.
+ * Quem escreve em documentos é sempre o cliente do mestre; os outros só pedem pelo socket.
+ */
+import { MODULE_ID, esc, setting, isStreamUser } from './util.mjs';
+import { TERRAINS, DEFAULT_TERRAIN, DICE, THREAT, partyHeroes, travelMods, finalDie, hazardDamage } from './explore-travel.mjs';
+
+const CH = `module.${MODULE_ID}`;
+const FLAG = 'explore';
+const HOUR = 3600;
+const PERIODS = ['MANHÃ', 'TARDE', 'NOITE', 'MADRUGADA'];
+const TYPES = {
+  combate: 'Combate',
+  masmorra: 'Masmorra',
+  npc: 'NPC',
+  assentamento: 'Assentamento',
+  local: 'Local / descoberta',
+};
+const VOTE_DELAY = 3000;
+const AUTO_OPEN = 4000;
+
+const keyOf = (o) => `${o.i},${o.j}`;
+const parse = (k) => {
+  const [i, j] = String(k).split(',').map(Number);
+  return { i, j };
+};
+
+export const Explore = {
+  root: null,
+  layer: null,
+  votes: new Map(), // userId -> hex
+  countdown: null, // { k, at }
+  event: null, // card aberto { k, title, sub, kind, auto, at, ... }
+  tool: 'off', // editor: off | paint | threat | content | reveal | party
+  brush: DEFAULT_TERRAIN,
+  asPlayer: false,
+  editor: false,
+  pending: null, // resultado de viagem guardado para o card
+  _voteTimer: 0,
+  _autoTimer: 0,
+  _painting: false,
+
+  registerSettings() {
+    game.settings.register(MODULE_ID, 'exploreOn', {
+      name: 'Modo Exploração (mapa de região)',
+      hint: 'Liga a névoa, o voto do caminho, o marcador de dia e período e o teste de Viagem nas cenas marcadas como mapa de região (clique direito na cena).',
+      scope: 'world', config: true, type: Boolean, default: true, onChange: () => this.refresh(true),
+    });
+    game.settings.register(MODULE_ID, 'exploreBattle', { scope: 'world', config: false, type: Object, default: {} });
+    game.settings.register(MODULE_ID, 'exploreReturn', { scope: 'world', config: false, type: Object, default: {}, onChange: () => this.refresh() });
+  },
+
+  init(stageRoot) {
+    this.root = document.createElement('div');
+    this.root.className = 'osc-exp';
+    this.root.hidden = true;
+    (stageRoot ?? document.body).appendChild(this.root);
+    this.root.addEventListener('click', (ev) => this._onClick(ev));
+
+    for (const hook of ['getSceneContextOptions', 'getSceneDirectoryEntryContext', 'getSceneNavigationContext']) {
+      Hooks.on(hook, (_app, options) => {
+        if (!Array.isArray(options)) return;
+        const sceneOf = (li) => {
+          const el = li?.[0] ?? li;
+          const id = el?.dataset?.entryId ?? el?.dataset?.documentId ?? el?.dataset?.sceneId;
+          return id ? game.scenes.get(id) : null;
+        };
+        options.push(
+          {
+            label: 'Otherside: usar como mapa de região',
+            name: 'Otherside: usar como mapa de região',
+            icon: '<i class="fa-solid fa-map-location-dot"></i>',
+            visible: (li) => game.user.isGM && !sceneOf(li)?.getFlag(MODULE_ID, FLAG)?.on,
+            condition: (li) => game.user.isGM && !sceneOf(li)?.getFlag(MODULE_ID, FLAG)?.on,
+            callback: (li) => this.enable(sceneOf(li)),
+            onClick: (_e, li) => this.enable(sceneOf(li)),
+          },
+          {
+            label: 'Otherside: deixar de ser mapa de região',
+            name: 'Otherside: deixar de ser mapa de região',
+            icon: '<i class="fa-solid fa-map"></i>',
+            visible: (li) => game.user.isGM && !!sceneOf(li)?.getFlag(MODULE_ID, FLAG)?.on,
+            condition: (li) => game.user.isGM && !!sceneOf(li)?.getFlag(MODULE_ID, FLAG)?.on,
+            callback: (li) => sceneOf(li)?.setFlag(MODULE_ID, FLAG, { on: false }),
+            onClick: (_e, li) => sceneOf(li)?.setFlag(MODULE_ID, FLAG, { on: false }),
+          },
+        );
+      });
+    }
+
+    Hooks.on(`${MODULE_ID}.toggleMap`, (scene) => this.toggle(scene));
+    game.socket.on(CH, (msg) => this._onSocket(msg));
+    Hooks.on('canvasReady', () => {
+      this.votes.clear();
+      this.countdown = null;
+      this._drawLayer();
+      this.refresh(true);
+    });
+    Hooks.on('updateScene', (scene, ch) => {
+      if (scene.id !== canvas?.scene?.id) return;
+      if (ch?.flags?.[MODULE_ID] || 'grid' in (ch ?? {})) this.refresh(true);
+    });
+    Hooks.on('updateToken', (doc) => {
+      if (this.isMap() && doc.id === this.state().party) setTimeout(() => this.refresh(true), 50);
+    });
+    Hooks.on('updateWorldTime', () => this.refresh());
+    for (const h of ['createCombat', 'deleteCombat', 'updateCombat']) Hooks.on(h, () => this.refresh());
+    Hooks.on('deleteCombat', (combat) => this._afterCombat(combat));
+    canvas?.app?.ticker?.add?.((dt) => this._tick(dt));
+    this._bindCanvas();
+    if (canvas?.ready) {
+      this._drawLayer();
+      this.refresh(true);
+    }
+  },
+
+  /* ------------------------------------------------------------ estado */
+  isMap(scene = canvas?.scene) {
+    return setting('exploreOn') !== false && !!scene?.getFlag(MODULE_ID, FLAG)?.on && !!canvas?.grid?.isHexagonal;
+  },
+  state(scene = canvas?.scene) {
+    const s = scene?.getFlag(MODULE_ID, FLAG) ?? {};
+    return {
+      on: !!s.on,
+      terrain: s.terrain ?? {},
+      threat: s.threat ?? {},
+      visited: Array.isArray(s.visited) ? s.visited : [],
+      party: s.party ?? null,
+      t0: Number.isFinite(s.t0) ? s.t0 : 0,
+      lastDay: s.lastDay ?? 0,
+      carto: !!s.carto,
+      locked: !!s.locked,
+      log: Array.isArray(s.log) ? s.log : [],
+    };
+  },
+  // 0.23.4: gravação em fila e por chave. Antes a flag inteira era apagada e regravada; um traço de pincel
+  // que começava nesse meio-tempo lia o terreno vazio e, ao salvar, apagava o resto da pintura.
+  _queue: Promise.resolve(),
+  _enqueue(fn) {
+    this._queue = this._queue.then(fn).catch((err) => console.error(`${MODULE_ID} | mapa`, err));
+    return this._queue;
+  },
+  /** Campos simples ou listas (visited, log, party, carto...): troca o valor do campo. */
+  save(patch, scene = canvas?.scene) {
+    if (!game.user.isGM || !scene) return Promise.resolve();
+    return this._enqueue(() => {
+      const base = `flags.${MODULE_ID}.${FLAG}`;
+      const upd = {};
+      for (const [k, v] of Object.entries(patch)) upd[`${base}.${k}`] = v;
+      return scene.update(upd);
+    });
+  },
+  /** Mapas por hexágono (terrain, threat): grava só as chaves mudadas; null apaga a chave. */
+  saveKeys(field, map, scene = canvas?.scene) {
+    if (!game.user.isGM || !scene || !Object.keys(map).length) return Promise.resolve();
+    return this._enqueue(() => {
+      const base = `flags.${MODULE_ID}.${FLAG}.${field}`;
+      const upd = {};
+      for (const [k, v] of Object.entries(map)) {
+        if (v === null) upd[`${base}.-=${k}`] = null;
+        else upd[`${base}.${k}`] = v;
+      }
+      return scene.update(upd);
+    });
+  },
+  partyToken() {
+    const st = this.state();
+    const t = st.party ? canvas.tokens?.get(st.party) : null;
+    return t ?? canvas.tokens?.placeables?.find((p) => p.actor?.type === 'party') ?? null;
+  },
+  partyHex() {
+    const t = this.partyToken();
+    return t ? keyOf(canvas.grid.getOffset(t.center)) : null;
+  },
+  terrainOf(k) {
+    return this.state().terrain[k] ?? DEFAULT_TERRAIN;
+  },
+  dieOf(k) {
+    const st = this.state();
+    return Number(st.threat[k]) || TERRAINS[this.terrainOf(k)]?.die || 8;
+  },
+  neighbors(k) {
+    try {
+      return canvas.grid.getAdjacentOffsets(parse(k)).map(keyOf).filter((n) => this._inside(n));
+    } catch (_e) {
+      return [];
+    }
+  },
+  revealed() {
+    const st = this.state();
+    const set = new Set(st.visited);
+    const here = this.partyHex();
+    if (here) set.add(here);
+    for (const v of [...set]) for (const n of this.neighbors(v)) set.add(n);
+    return set;
+  },
+  clock() {
+    const st = this.state();
+    const dt = Math.max(0, (game.time?.worldTime ?? 0) - st.t0);
+    const day = Math.floor(dt / (24 * HOUR)) + 1;
+    const per = Math.floor((dt % (24 * HOUR)) / (6 * HOUR));
+    return { day, per, label: PERIODS[per] ?? '' };
+  },
+  heroes() {
+    return partyHeroes(this.partyToken()?.actor);
+  },
+
+  /* ------------------------------------------------------------ ligar */
+  async toggle(scene = canvas?.scene) {
+    if (!scene || !game.user.isGM) return;
+    if (!scene.getFlag(MODULE_ID, FLAG)?.on) return this.enable(scene);
+    const ok = await foundry.applications.api.DialogV2.confirm({
+      window: { title: 'Mapa de região' },
+      content: '<p>Desligar o Modo Exploração nesta cena? Terreno, caminho e conteúdo ficam guardados para quando ligar de novo.</p>',
+    });
+    if (ok) await scene.setFlag(MODULE_ID, FLAG, { on: false });
+  },
+  async enable(scene) {
+    if (!scene || !game.user.isGM) return;
+    const G = CONST.GRID_TYPES;
+    const hex = [G.HEXODDR, G.HEXEVENR, G.HEXODDQ, G.HEXEVENQ].includes(scene.grid?.type);
+    if (!hex) {
+      const ok = await foundry.applications.api.DialogV2.confirm({
+        window: { title: 'Mapa de região' },
+        content: '<p>Esta cena não tem grade hexagonal. Trocar para <b>hexagonal (linhas ímpares)</b>? Depois você ajusta o tamanho do hexágono na configuração da cena.</p>',
+      });
+      if (!ok) return;
+      await scene.update({ 'grid.type': G.HEXODDR });
+    }
+    await scene.update({ tokenVision: false, 'fog.exploration': false });
+    const cur = scene.getFlag(MODULE_ID, FLAG) ?? {};
+    await scene.setFlag(MODULE_ID, FLAG, { ...cur, on: true, t0: Number.isFinite(cur.t0) ? cur.t0 : game.time.worldTime });
+    await this.journal(scene, true);
+    ui.notifications.info('Mapa de região ligado. Abra o editor no painel do mapa (botão ✎ EDITOR) para pintar o terreno.');
+    if (scene.id === canvas?.scene?.id) this.refresh(true);
+  },
+
+  /** Diário só do mestre com o conteúdo secreto dos hexágonos. */
+  async journal(scene = canvas?.scene, create = false) {
+    let j = game.journal.find((e) => e.getFlag(MODULE_ID, 'mapScene') === scene?.id);
+    if (!j && create && game.user.isGM) {
+      j = await JournalEntry.create({
+        name: `Otherside · conteúdo · ${scene.name}`,
+        ownership: { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE },
+        flags: { [MODULE_ID]: { mapScene: scene.id, content: {} } },
+      });
+    }
+    return j;
+  },
+  content(k) {
+    const j = game.user.isGM ? game.journal.find((e) => e.getFlag(MODULE_ID, 'mapScene') === canvas?.scene?.id) : null;
+    const all = j?.getFlag(MODULE_ID, 'content') ?? {};
+    return k ? all[k] ?? null : all;
+  },
+  async setContent(k, data) {
+    const j = await this.journal(canvas.scene, true);
+    if (!j) return;
+    const all = foundry.utils.deepClone(j.getFlag(MODULE_ID, 'content') ?? {});
+    if (data) all[k] = data;
+    else delete all[k];
+    await j.unsetFlag(MODULE_ID, 'content');
+    await j.setFlag(MODULE_ID, 'content', all);
+    this.refresh(true);
+  },
+
+  /* ------------------------------------------------------------ canvas */
+  _inside(k) {
+    const r = canvas?.dimensions?.sceneRect;
+    if (!r) return false;
+    const c = canvas.grid.getCenterPoint(parse(k));
+    return c.x >= r.x - 2 && c.y >= r.y - 2 && c.x <= r.x + r.width + 2 && c.y <= r.y + r.height + 2;
+  },
+  _allHexes() {
+    const r = canvas.dimensions.sceneRect;
+    const a = canvas.grid.getOffset({ x: r.x, y: r.y });
+    const b = canvas.grid.getOffset({ x: r.x + r.width, y: r.y + r.height });
+    const out = [];
+    for (let i = a.i - 1; i <= b.i + 1; i++) for (let j = a.j - 1; j <= b.j + 1; j++) {
+      const k = `${i},${j}`;
+      if (this._inside(k)) out.push(k);
+    }
+    return out;
+  },
+  _poly(k, shrink = 0) {
+    const o = parse(k);
+    const v = canvas.grid.getVertices(o);
+    if (!shrink) return v.flatMap((p) => [p.x, p.y]);
+    const c = canvas.grid.getCenterPoint(o);
+    return v.flatMap((p) => [c.x + (p.x - c.x) * (1 - shrink), c.y + (p.y - c.y) * (1 - shrink)]);
+  },
+  _cloudTexture() {
+    if (this._cloudTex) return this._cloudTex;
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = 512;
+    const g = cv.getContext('2d');
+    for (let n = 0; n < 140; n++) {
+      const x = Math.random() * 512, y = Math.random() * 512, r = 30 + Math.random() * 90;
+      for (const [dx, dy] of [[0, 0], [512, 0], [-512, 0], [0, 512], [0, -512]]) {
+        const gr = g.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, r);
+        gr.addColorStop(0, 'rgba(214,230,255,0.22)');
+        gr.addColorStop(1, 'rgba(214,230,255,0)');
+        g.fillStyle = gr;
+        g.fillRect(x + dx - r, y + dy - r, r * 2, r * 2);
+      }
+    }
+    this._cloudTex = PIXI.Texture.from(cv);
+    return this._cloudTex;
+  },
+  _drawLayer() {
+    try {
+      this.layer?.destroy({ children: true });
+    } catch (_e) {
+      /* nada */
+    }
+    this.layer = null;
+    if (!canvas?.ready) return;
+    const host = canvas.interface ?? canvas.stage;
+    const L = new PIXI.Container();
+    L.eventMode = 'none';
+    L.zIndex = 50;
+    L.sortableChildren = false;
+    const g = (name) => {
+      const x = new PIXI.Graphics();
+      x.name = name;
+      L.addChild(x);
+      return x;
+    };
+    L.tint = g('tint');
+    L.fog = g('fog');
+    try {
+      L.fog.filters = [new PIXI.BlurFilter(6)];
+    } catch (_e) {
+      /* sem filtro */
+    }
+    const r = canvas.dimensions.sceneRect;
+    L.clouds = new PIXI.TilingSprite(this._cloudTexture(), r.width, r.height);
+    L.clouds.position.set(r.x, r.y);
+    L.cloudMask = new PIXI.Graphics();
+    L.addChild(L.clouds, L.cloudMask);
+    L.clouds.mask = L.cloudMask;
+    L.grid = g('grid');
+    L.path = g('path');
+    L.marks = g('marks');
+    L.labels = new PIXI.Container();
+    L.addChild(L.labels);
+    host.addChild(L);
+    this.layer = L;
+  },
+  _redrawLayer() {
+    const L = this.layer;
+    if (!L || L.destroyed) return;
+    for (const k of ['tint', 'fog', 'cloudMask', 'grid', 'path', 'marks']) L[k].clear();
+    L.labels.removeChildren().forEach((c) => c.destroy());
+    const map = this.isMap();
+    L.visible = map;
+    if (!map) return;
+    const st = this.state();
+    const gm = game.user.isGM;
+    const all = this._allHexes();
+    const rev = this.revealed();
+    const fogA = gm && !this.asPlayer ? 0.42 : 0.82;
+    const content = gm ? this.content() : {};
+
+    // terreno pintado (só no editor do mestre)
+    if (gm && this.editor) {
+      for (const k of all) {
+        const t = TERRAINS[this.terrainOf(k)];
+        L.tint.beginFill(t?.color ?? 0xffffff, st.terrain[k] ? 0.32 : 0.08).drawPolygon(this._poly(k, 0.04)).endFill();
+      }
+    }
+    // névoa
+    for (const k of all) {
+      if (rev.has(k)) continue;
+      const p = this._poly(k, -0.04);
+      L.fog.beginFill(0x0a1433, fogA).drawPolygon(p).endFill();
+      L.cloudMask.beginFill(0xffffff, 1).drawPolygon(p).endFill();
+    }
+    L.clouds.alpha = gm && !this.asPlayer ? 0.5 : 1;
+    // grade fina nos revelados
+    L.grid.lineStyle({ width: 1.5, color: 0x0a1433, alpha: 0.4 });
+    for (const k of rev) L.grid.drawPolygon(this._poly(k));
+    if (gm && this.editor) {
+      L.grid.lineStyle({ width: 1, color: 0x0a1433, alpha: 0.35 });
+      for (const k of all) if (!rev.has(k)) L.grid.drawPolygon(this._poly(k));
+    }
+    // caminho
+    const pts = st.visited.map((k) => canvas.grid.getCenterPoint(parse(k)));
+    if (pts.length > 1) {
+      L.path.lineStyle({ width: 5, color: 0xff2fb4, alpha: 0.9 });
+      L.path.moveTo(pts[0].x, pts[0].y);
+      for (const p of pts.slice(1)) L.path.lineTo(p.x, p.y);
+    }
+    // vizinhos e votos
+    const here = this.partyHex();
+    if (here && !st.locked && !this.editor) {
+      for (const n of this.neighbors(here)) {
+        L.marks.lineStyle({ width: 3, color: 0xffffff, alpha: 0.85 }).drawPolygon(this._poly(n, 0.1));
+      }
+      const tally = this._tally();
+      for (const [k, users] of tally) {
+        const c = canvas.grid.getCenterPoint(parse(k));
+        const win = this.countdown?.k === k;
+        L.marks.lineStyle({ width: 5, color: win ? 0xc6ff3d : 0xff2fb4, alpha: 1 });
+        L.marks.beginFill(win ? 0xc6ff3d : 0xff2fb4, 0.18).drawPolygon(this._poly(k, 0.06)).endFill();
+        const size = canvas.grid.size;
+        users.forEach((u, idx) => {
+          const box = new PIXI.Graphics();
+          const w = size * 0.2;
+          const x = c.x - (users.length * (w + 3)) / 2 + idx * (w + 3);
+          box.beginFill(Number(u.color ?? 0xff2fb4), 1).lineStyle({ width: 2, color: 0xffffff }).drawRect(x, c.y - w / 2, w, w).endFill();
+          const t = new PIXI.Text((u.character?.name ?? u.name ?? '?').slice(0, 1).toUpperCase(), {
+            fontFamily: 'VT323, monospace', fontSize: Math.round(w * 0.9), fill: 0xffffff, stroke: 0x0a1433, strokeThickness: 3,
+          });
+          t.anchor.set(0.5);
+          t.position.set(x + w / 2, c.y);
+          L.labels.addChild(box, t);
+        });
+      }
+    }
+    // conteúdo (só o mestre vê)
+    if (gm && !this.asPlayer) {
+      const col = { combate: 0xff2fb4, masmorra: 0xb07cff, npc: 0x59d8ff, assentamento: 0xffb38a, local: 0xc6ff3d };
+      for (const [k, c] of Object.entries(content)) {
+        if (!this._inside(k)) continue;
+        const p = canvas.grid.getCenterPoint(parse(k));
+        const rr = canvas.grid.size * 0.16;
+        L.marks.lineStyle({ width: 3, color: 0x0a1433 }).beginFill(col[c.type] ?? 0xffffff, c.done ? 0.35 : 1).drawCircle(p.x, p.y - canvas.grid.size * 0.22, rr).endFill();
+        const t = new PIXI.Text(c.done ? '✓' : (TYPES[c.type] ?? '?').slice(0, 1), { fontFamily: 'VT323, monospace', fontSize: Math.round(rr * 1.5), fill: 0x0a1433 });
+        t.anchor.set(0.5);
+        t.position.set(p.x, p.y - canvas.grid.size * 0.22);
+        L.labels.addChild(t);
+      }
+      if (this.editor) {
+        for (const [k, d] of Object.entries(st.threat)) {
+          const p = canvas.grid.getCenterPoint(parse(k));
+          const t = new PIXI.Text(`d${d}`, { fontFamily: 'VT323, monospace', fontSize: Math.round(canvas.grid.size * 0.28), fill: 0xffffff, stroke: 0x0a1433, strokeThickness: 4 });
+          t.anchor.set(0.5);
+          t.position.set(p.x, p.y + canvas.grid.size * 0.2);
+          L.labels.addChild(t);
+        }
+      }
+    }
+  },
+  _tick(dt) {
+    const L = this.layer;
+    if (!L || L.destroyed || !L.visible) return;
+    L.clouds.tilePosition.x += 0.12 * dt;
+    L.clouds.tilePosition.y += 0.05 * dt;
+  },
+  _bindCanvas() {
+    // 0.23.3: escuta o clique no elemento <canvas> do Foundry (fase de captura), não nos eventos PIXI do palco,
+    // que no v14 não chegavam. Com uma ferramenta do editor ativa, o clique não passa para o Foundry
+    // (sem retângulo de seleção nem arrastar token enquanto pinta).
+    if (this._bound) return;
+    this._bound = true;
+    const board = () => canvas?.app?.view ?? document.getElementById('board');
+    const world = (ev) => {
+      try {
+        if (typeof canvas.canvasCoordinatesFromClient === 'function') return canvas.canvasCoordinatesFromClient({ x: ev.clientX, y: ev.clientY });
+        const r = board().getBoundingClientRect();
+        return canvas.stage.toLocal(new PIXI.Point(ev.clientX - r.left, ev.clientY - r.top));
+      } catch (_e) {
+        return null;
+      }
+    };
+    const onBoard = (ev) => !!canvas?.ready && ev.target === board();
+    const editing = () => game.user.isGM && this.editor && this.tool !== 'off';
+    document.addEventListener('pointerdown', (ev) => {
+      if (ev.button !== 0 || !onBoard(ev) || !this.isMap()) return;
+      const p = world(ev);
+      if (!p) return;
+      const k = keyOf(canvas.grid.getOffset(p));
+      if (!this._inside(k)) return;
+      if (editing()) {
+        ev.stopPropagation();
+        ev.preventDefault();
+        this._painting = this.tool === 'paint' || this.tool === 'reveal';
+        this._editHex(k);
+        return;
+      }
+      this._clickHex(k);
+    }, true);
+    document.addEventListener('pointermove', (ev) => {
+      if (!this._painting) return;
+      if (!(ev.buttons & 1)) {
+        this._painting = false;
+        this._flushPaint();
+        return;
+      }
+      ev.stopPropagation();
+      const p = world(ev);
+      if (p) this._editHex(keyOf(canvas.grid.getOffset(p)), true);
+    }, true);
+    document.addEventListener('pointerup', (ev) => {
+      if (!this._painting) return;
+      ev.stopPropagation();
+      this._painting = false;
+      this._flushPaint();
+    }, true);
+  },
+
+  /* ------------------------------------------------------------ editor */
+  _paintBuf: null,
+  _editHex(k, drag = false) {
+    if (!this._inside(k)) return;
+    const st = this.state();
+    if (this.tool === 'paint') {
+      this._paintBuf ??= {};
+      if ((this._paintBuf[k] ?? st.terrain[k]) === this.brush) return;
+      this._paintBuf[k] = this.brush;
+      const L = this.layer;
+      const t = TERRAINS[this.brush];
+      L?.tint.beginFill(t.color, 0.45).drawPolygon(this._poly(k, 0.04)).endFill();
+      if (!drag) this._flushPaint();
+      return;
+    }
+    if (this.tool === 'reveal') {
+      this._revealBuf ??= new Map(); // hexágono → true (revelar) / false (esconder)
+      const on = this._revealBuf.has(k) ? this._revealBuf.get(k) : st.visited.includes(k);
+      if (drag && on) return;
+      this._revealBuf.set(k, drag ? true : !on);
+      if (!drag) this._flushPaint();
+      return;
+    }
+    if (this.tool === 'threat') {
+      const cur = Number(st.threat[k]) || 0;
+      const idx = cur ? DICE.indexOf(cur) + 1 : 0;
+      this.saveKeys('threat', { [k]: idx >= DICE.length ? null : DICE[idx] });
+      return;
+    }
+    if (this.tool === 'content') return this.contentDialog(k);
+    if (this.tool === 'party') return this.placeParty(k);
+  },
+  _flushPaint() {
+    const paint = this._paintBuf;
+    const reveal = this._revealBuf;
+    this._paintBuf = null;
+    this._revealBuf = null;
+    if (paint && Object.keys(paint).length) this.saveKeys('terrain', paint);
+    if (reveal?.size) {
+      this._enqueue(() => {
+        const vis = new Set(this.state().visited);
+        for (const [k, on] of reveal) on ? vis.add(k) : vis.delete(k);
+        return canvas.scene.update({ [`flags.${MODULE_ID}.${FLAG}.visited`]: [...vis] });
+      });
+    }
+  },
+  async placeParty(k) {
+    let t = this.partyToken();
+    if (!t) {
+      const ctl = canvas.tokens.controlled[0];
+      if (!ctl) return ui.notifications.warn('Coloque o token do Grupo na cena (ou selecione o token que representa o grupo) e clique de novo.');
+      t = ctl;
+    }
+    const c = canvas.grid.getCenterPoint(parse(k));
+    await t.document.update({ x: c.x - t.w / 2, y: c.y - t.h / 2 }, { animate: false });
+    const st = this.state();
+    await this.save({ party: t.id, visited: st.visited.includes(k) ? st.visited : [...st.visited, k] });
+  },
+  async contentDialog(k) {
+    const c = this.content(k) ?? { type: 'combate', name: '', ref: '', actors: [], once: true, note: '' };
+    const opts = Object.entries(TYPES).map(([v, l]) => `<option value="${v}" ${v === c.type ? 'selected' : ''}>${l}</option>`).join('');
+    const html = `<div class="osc-exp-form">
+      <p class="hint">Hexágono ${esc(k)} · ${esc(TERRAINS[this.terrainOf(k)]?.label)}. Arraste da barra lateral para os campos.</p>
+      <label>Tipo <select name="type">${opts}</select></label>
+      <label>Nome que os jogadores veem <input name="name" value="${esc(c.name)}" placeholder="Ruína de Vesper"></label>
+      <label>Cena, diário ou ator ligado <input name="ref" value="${esc(c.ref)}" placeholder="arraste uma Cena, Diário ou Ator"></label>
+      <label>Criaturas do combate (uma por linha) <textarea name="actors" rows="3" placeholder="arraste atores aqui">${esc((c.actors ?? []).join('\n'))}</textarea></label>
+      <label>Nota só do mestre <textarea name="note" rows="2">${esc(c.note ?? '')}</textarea></label>
+      <label class="row"><input type="checkbox" name="once" ${c.once !== false ? 'checked' : ''}> Acontece uma vez só</label>
+      ${c.done ? '<label class="row"><input type="checkbox" name="reset"> Já aconteceu: reativar</label>' : ''}
+    </div>`;
+    const DialogV2 = foundry.applications.api.DialogV2;
+    const res = await DialogV2.wait({
+      window: { title: 'Conteúdo do hexágono' },
+      content: html,
+      buttons: [
+        { action: 'save', label: 'Salvar', default: true, callback: (_e, btn) => new foundry.applications.ux.FormDataExtended(btn.form).object },
+        { action: 'del', label: 'Remover', callback: () => 'del' },
+        { action: 'cancel', label: 'Cancelar', callback: () => null },
+      ],
+      render: (_ev, dlg) => {
+        const el = dlg?.element ?? _ev?.target?.element;
+        const TE = foundry.applications?.ux?.TextEditor?.implementation ?? globalThis.TextEditor;
+        el?.querySelectorAll('input[name="ref"], textarea[name="actors"]').forEach((f) => {
+          f.addEventListener('dragover', (e) => e.preventDefault());
+          f.addEventListener('drop', (e) => {
+            e.preventDefault();
+            const d = TE.getDragEventData(e);
+            if (!d?.uuid) return;
+            if (f.tagName === 'TEXTAREA') f.value = `${f.value.trim()}\n${d.uuid}`.trim();
+            else f.value = d.uuid;
+          });
+        });
+      },
+    });
+    if (!res) return;
+    if (res === 'del') return this.setContent(k, null);
+    const data = {
+      type: res.type,
+      name: String(res.name ?? '').trim() || TYPES[res.type],
+      ref: String(res.ref ?? '').trim(),
+      actors: String(res.actors ?? '').split(/\s+/).map((s) => s.trim()).filter(Boolean),
+      note: String(res.note ?? ''),
+      once: !!res.once,
+      done: res.reset ? false : !!c.done,
+    };
+    await this.setContent(k, data);
+  },
+  async battleDialog() {
+    const map = { ...(setting('exploreBattle') ?? {}) };
+    const scenes = game.scenes.filter((s) => !s.getFlag(MODULE_ID, FLAG)?.on);
+    const rows = Object.entries(TERRAINS).map(([k, t]) => {
+      const o = scenes.map((s) => `<option value="${s.uuid}" ${map[k] === s.uuid ? 'selected' : ''}>${esc(s.name)}</option>`).join('');
+      return `<label>${esc(t.label)} <select name="${k}"><option value="">(a própria cena do mapa)</option>${o}</select></label>`;
+    }).join('');
+    const res = await foundry.applications.api.DialogV2.wait({
+      window: { title: 'Cena de batalha por terreno' },
+      content: `<div class="osc-exp-form"><p class="hint">Combate num hexágono sem cena própria abre a cena do terreno.</p>${rows}</div>`,
+      buttons: [{ action: 'save', label: 'Salvar', default: true, callback: (_e, btn) => new foundry.applications.ux.FormDataExtended(btn.form).object }, { action: 'cancel', label: 'Cancelar', callback: () => null }],
+    });
+    if (res) await game.settings.set(MODULE_ID, 'exploreBattle', res);
+  },
+
+  /* ------------------------------------------------------------ voto e passo */
+  _clickHex(k) {
+    const here = this.partyHex();
+    const st = this.state();
+    if (!here || st.locked || this.event) return;
+    if (!this.neighbors(here).includes(k)) return;
+    if (game.user.isGM) return this.step(k); // mestre desempata / força
+    if (isStreamUser()) return;
+    const mine = this.votes.get(game.user.id) === k ? null : k;
+    this._applyVote(game.user.id, mine);
+    game.socket.emit(CH, { t: 'xvote', u: game.user.id, k: mine, s: canvas.scene.id });
+  },
+  _applyVote(u, k) {
+    if (k) this.votes.set(u, k);
+    else this.votes.delete(u);
+    if (game.user.isGM) this._checkMajority();
+    this.refresh(true);
+  },
+  _voters() {
+    const sid = setting('streamUser');
+    return game.users.filter((u) => u.active && !u.isGM && u.id !== sid);
+  },
+  _tally() {
+    const m = new Map();
+    for (const [uid, k] of this.votes) {
+      const u = game.users.get(uid);
+      if (!u) continue;
+      if (!m.has(k)) m.set(k, []);
+      m.get(k).push(u);
+    }
+    return m;
+  },
+  _checkMajority() {
+    const need = Math.floor(this._voters().length / 2) + 1;
+    let win = null;
+    for (const [k, us] of this._tally()) if (us.length >= need) win = k;
+    if (win === this.countdown?.k) return;
+    clearTimeout(this._voteTimer);
+    this.countdown = win ? { k: win, at: Date.now() + VOTE_DELAY } : null;
+    game.socket.emit(CH, { t: 'xcount', c: this.countdown, s: canvas.scene.id });
+    if (win) this._voteTimer = setTimeout(() => this.step(win), VOTE_DELAY);
+  },
+  async step(k) {
+    if (!game.user.isGM || this._stepping) return;
+    const t = this.partyToken();
+    const from = this.partyHex();
+    if (!t || !from) return ui.notifications.warn('Defina o token do grupo no editor (ferramenta GRUPO).');
+    this._stepping = true;
+    clearTimeout(this._voteTimer);
+    this.votes.clear();
+    this.countdown = null;
+    game.socket.emit(CH, { t: 'xclear', s: canvas.scene.id });
+    try {
+      const st = this.state();
+      const before = this.clock();
+      const heroes = this.heroes();
+      const mods = travelMods(heroes);
+      // teste de Viagem: 1º passo de cada dia
+      let roll = null;
+      if (st.lastDay !== before.day) roll = await this.travelRoll(Math.max(this.dieOf(from), this.dieOf(k)), mods, heroes);
+      const c = canvas.grid.getCenterPoint(parse(k));
+      await t.document.update({ x: c.x - t.w / 2, y: c.y - t.h / 2 });
+      const visited = [...st.visited.filter((v) => v !== k), k];
+      const terr = TERRAINS[this.terrainOf(k)]?.label ?? '';
+      const log = [...st.log, { d: before.day, p: before.per, txt: `→ ${terr}` }].slice(-40);
+      if (roll) log.push({ d: before.day, p: before.per, txt: `Viagem d${roll.die} → ${roll.total}${roll.kind ? ` · ${roll.kind === 'perigo' ? 'PERIGO' : 'DESCOBERTA'}` : ''}` });
+      await this.save({ visited, log: log.slice(-40), lastDay: roll ? before.day : st.lastDay });
+      await game.time.advance((6 / Math.max(1, mods.mult)) * HOUR);
+      this._emitPan(c, 1);
+      const after = this.clock();
+      if (after.per >= 2 && after.per !== before.per) {
+        ui.notifications.info(`Otherside: o grupo chegou à ${PERIODS[after.per].toLowerCase()}. Andar agora é marcha noturna; você pode subir a ameaça ou descansar.`);
+      }
+      // evento do hexágono
+      const ct = this.content(k);
+      if (ct && !ct.done) return this.openEvent(k, ct, roll);
+      if (roll?.kind) return this.openEvent(k, null, roll);
+    } finally {
+      this._stepping = false;
+    }
+  },
+  async travelRoll(baseDie, mods, heroes, reroll = false) {
+    const die = finalDie(baseDie, mods);
+    const r = await new Roll(`1d${die}`).evaluate();
+    const total = r.total;
+    const kind = total >= 6 ? 'perigo' : total <= mods.discover ? 'descoberta' : null;
+    const notes = [];
+    if (mods.stepDown) notes.push(`Viajante Experiente (${esc(mods.stepDown)}): d${baseDie} → d${die}`);
+    if (mods.discoverBy) notes.push(`Caçador de Tesouros (${esc(mods.discoverBy)}): descoberta com ${mods.discover} ou menos`);
+    if (mods.multBy) notes.push(`${esc(mods.multBy)}: ×${mods.mult} de distância`);
+    if (reroll) notes.push('Cartografia: rolagem refeita, vale a nova');
+    // Prático: recupera NP Pontos de Inventário depois de cada teste de Viagem
+    for (const { actor, level } of mods.resourceful) {
+      const ip = actor.system?.resources?.ip;
+      if (!ip) continue;
+      const v = Math.min(Number(ip.max ?? 0), Number(ip.value ?? 0) + level);
+      if (v > Number(ip.value ?? 0)) {
+        await actor.update({ 'system.resources.ip.value': v });
+        notes.push(`Prático (${esc(actor.name)}): +${v - Number(ip.value ?? 0)} PI`);
+      }
+    }
+    for (const ck of mods.cook) notes.push(`Cozinheiro Viajante (${esc(ck.name)}): +${ck.level * 2} ingredientes (com Culinária)`);
+    const level = Math.max(1, ...heroes.map((a) => Number(a.system?.level?.value ?? 1)));
+    const dmg = hazardDamage(level);
+    const head = kind === 'perigo' ? 'PERIGO!' : kind === 'descoberta' ? 'DESCOBERTA!' : 'SEM INCIDENTES';
+    await r.toMessage({
+      speaker: { alias: 'Teste de Viagem' },
+      flavor: `<div class="osc-exp-chat"><b>${head}</b> · ${THREAT[die] ?? ''} d${die}${notes.length ? `<ul>${notes.map((n) => `<li>${n}</li>`).join('')}</ul>` : ''}${kind === 'perigo' ? `<p>Dano de perigo (nível ${level}): ${dmg.join(' / ')}</p>` : ''}</div>`,
+    });
+    return { die, base: baseDie, total, kind, cartoOk: mods.cartography.length > 0 && !this.state().carto, grimoire: mods.grimoire };
+  },
+
+  /* ------------------------------------------------------------ evento e cena */
+  async openEvent(k, ct, roll) {
+    const kind = ct ? ct.type : roll?.kind;
+    const title = ct ? ct.name : roll?.kind === 'perigo' ? 'PERIGO!' : 'DESCOBERTA!';
+    const top = ct ? (roll?.kind === 'perigo' ? 'PERIGO!' : 'VOCÊS ENCONTRARAM') : roll?.kind === 'perigo' ? `TESTE DE VIAGEM d${roll.die} → ${roll.total}` : `TESTE DE VIAGEM d${roll.die} → ${roll.total}`;
+    const sub = ct ? TYPES[ct.type] : 'o mestre descreve o que acontece';
+    const canOpen = !!ct && (!!ct.ref || (ct.type === 'combate' && ct.actors?.length));
+    const ev = { t: 'xevent', s: canvas.scene.id, k, kind, title, top, sub, auto: canOpen ? Date.now() + AUTO_OPEN : 0, grimoire: roll?.grimoire ?? [] };
+    this.event = { ...ev, ct, roll, canOpen };
+    game.socket.emit(CH, ev);
+    this._showEvent(ev);
+    clearTimeout(this._autoTimer);
+    if (canOpen) this._autoTimer = setTimeout(() => this.openScene(), AUTO_OPEN);
+  },
+  _showEvent(ev) {
+    this.event = { ...(this.event ?? {}), ...ev };
+    const c = canvas.grid.getCenterPoint(parse(ev.k));
+    canvas.animatePan({ x: c.x, y: c.y, scale: Math.min(3, Math.max(canvas.stage.scale.x * 1.8, 1.4)), duration: 900 });
+    this.refresh();
+  },
+  closeEvent(emit = true) {
+    clearTimeout(this._autoTimer);
+    this.event = null;
+    this._evKey = null;
+    if (emit && game.user.isGM) game.socket.emit(CH, { t: 'xclose', s: canvas?.scene?.id });
+    this.refresh();
+  },
+  async rerollCarto() {
+    const e = this.event;
+    if (!e?.roll || !game.user.isGM) return;
+    clearTimeout(this._autoTimer);
+    await this.save({ carto: true });
+    const heroes = this.heroes();
+    const roll = await this.travelRoll(e.roll.base, travelMods(heroes), heroes, true);
+    this.closeEvent();
+    if (e.ct) return this.openEvent(e.k, e.ct, roll);
+    if (roll.kind) return this.openEvent(e.k, null, roll);
+  },
+  async openScene() {
+    const e = this.event;
+    if (!game.user.isGM || !e?.ct) return this.closeEvent();
+    const { ct, k } = e;
+    this.closeEvent();
+    const mapScene = canvas.scene;
+    await game.settings.set(MODULE_ID, 'exploreReturn', { scene: mapScene.id, k });
+    if (ct.once !== false) await this.setContent(k, { ...ct, done: true });
+    const log = [...this.state().log, { ...this._now(), txt: `${TYPES[ct.type]}: ${ct.name}` }].slice(-40);
+    await this.save({ log });
+    const ref = ct.ref ? await fromUuid(ct.ref).catch(() => null) : null;
+    if (ct.type === 'combate') return this._startCombat(ct, ref, k);
+    if (ref?.documentName === 'Scene') return ref.activate();
+    if (ref?.documentName === 'JournalEntry' || ref?.documentName === 'JournalEntryPage') {
+      ref.sheet?.render(true);
+      const J = foundry.documents?.collections?.Journal ?? globalThis.Journal;
+      try {
+        await J?.show?.(ref.parent ?? ref, { force: true });
+      } catch (_e) {
+        /* o mestre mostra pelo diário */
+      }
+      return;
+    }
+    if (ref?.documentName === 'Actor') return ref.sheet?.render(true);
+  },
+  async _startCombat(ct, ref, k) {
+    let scene = ref?.documentName === 'Scene' ? ref : null;
+    if (!scene) {
+      const u = (setting('exploreBattle') ?? {})[this.terrainOf(k)];
+      scene = u ? await fromUuid(u).catch(() => null) : null;
+    }
+    scene ??= canvas.scene;
+    if (scene.id !== canvas.scene.id) {
+      const ready = new Promise((res) => Hooks.once('canvasReady', res));
+      await scene.activate();
+      await ready;
+    }
+    const r = canvas.dimensions.sceneRect;
+    const actors = [];
+    for (const u of ct.actors ?? []) {
+      let a = await fromUuid(u).catch(() => null);
+      if (a?.documentName !== 'Actor') continue;
+      // criatura de compêndio: usa a cópia do mundo (ou importa uma)
+      if (a.pack) {
+        a = game.actors.find((x) => x._stats?.compendiumSource === u || x.flags?.core?.sourceId === u)
+          ?? (await game.actors.importFromCompendium(game.packs.get(a.pack), a.id));
+      }
+      if (a) actors.push(a);
+    }
+    const docs = [];
+    actors.forEach((a, i) => {
+      const x = r.x + r.width * 0.62 + (i % 2) * canvas.grid.size * 1.2;
+      const y = r.y + r.height * 0.3 + i * canvas.grid.size * 0.9;
+      docs.push(a.getTokenDocument({ x, y, hidden: false }));
+    });
+    const tds = await Promise.all(docs);
+    const tokens = tds.length ? await scene.createEmbeddedDocuments('Token', tds.map((t) => t.toObject())) : [];
+    const combat = await Combat.create({ scene: scene.id, active: true });
+    const heroes = this.heroes();
+    const list = [
+      ...heroes.map((a) => {
+        const tk = scene.tokens.find((t) => t.actorId === a.id);
+        return tk ? { tokenId: tk.id, sceneId: scene.id, actorId: a.id } : { actorId: a.id };
+      }),
+      ...tokens.map((t) => ({ tokenId: t.id, sceneId: scene.id, actorId: t.actorId })),
+    ];
+    if (list.length) await combat.createEmbeddedDocuments('Combatant', list);
+    await combat.startCombat();
+  },
+  async _afterCombat(combat) {
+    if (!game.user.isGM) return;
+    const ret = setting('exploreReturn') ?? {};
+    if (!ret.scene || combat?.scene?.id === ret.scene) return;
+    setTimeout(() => {
+      if (!game.combat?.started) this.goBack();
+    }, 8000);
+  },
+  async goBack() {
+    const ret = setting('exploreReturn') ?? {};
+    const scene = game.scenes.get(ret.scene);
+    if (!scene || !game.user.isGM) return;
+    await game.settings.set(MODULE_ID, 'exploreReturn', {});
+    if (scene.id !== canvas.scene?.id) {
+      const ready = new Promise((res) => Hooks.once('canvasReady', res));
+      await scene.activate();
+      await ready;
+    }
+    const t = this.partyToken();
+    if (t) this._emitPan(t.center, 1);
+  },
+  _now() {
+    const c = this.clock();
+    return { d: c.day, p: c.per };
+  },
+  _emitPan(c, scale) {
+    canvas.animatePan({ x: c.x, y: c.y, scale, duration: 800 });
+    game.socket.emit(CH, { t: 'xpan', s: canvas.scene.id, x: c.x, y: c.y, scale });
+  },
+  async advance(hours) {
+    if (!game.user.isGM) return;
+    await game.time.advance(hours * HOUR);
+  },
+  async rest() {
+    if (!game.user.isGM) return;
+    const st = this.state();
+    const dt = Math.max(0, game.time.worldTime - st.t0);
+    const next = Math.ceil((dt + 1) / (24 * HOUR)) * 24 * HOUR;
+    await game.time.advance(next - dt);
+    const log = [...st.log, { ...this._now(), txt: 'Descanso: começa um novo dia' }].slice(-40);
+    await this.save({ carto: false, log });
+  },
+
+  /* ------------------------------------------------------------ socket */
+  _onSocket(msg) {
+    if (!msg?.t?.startsWith?.('x')) return;
+    if (msg.s && msg.s !== canvas?.scene?.id) return;
+    switch (msg.t) {
+      case 'xvote':
+        return this._applyVote(msg.u, msg.k);
+      case 'xcount':
+        this.countdown = msg.c;
+        return this.refresh(true);
+      case 'xclear':
+        this.votes.clear();
+        this.countdown = null;
+        return this.refresh(true);
+      case 'xevent':
+        return this._showEvent(msg);
+      case 'xclose':
+        return this.closeEvent(false);
+      case 'xpan':
+        return canvas.animatePan({ x: msg.x, y: msg.y, scale: msg.scale, duration: 800 });
+      default:
+    }
+  },
+
+  /* ------------------------------------------------------------ HUD */
+  _onClick(ev) {
+    const b = ev.target.closest?.('[data-x]');
+    if (!b) return;
+    const a = b.dataset.x;
+    const gm = game.user.isGM;
+    if (a === 'editor' && gm) {
+      this.editor = !this.editor;
+      if (!this.editor) this.tool = 'off';
+      return this.refresh(true);
+    }
+    if (a === 'tool' && gm) {
+      this.tool = this.tool === b.dataset.v ? 'off' : b.dataset.v;
+      return this.refresh(true);
+    }
+    if (a === 'brush' && gm) {
+      this.brush = b.dataset.v;
+      this.tool = 'paint';
+      return this.refresh(true);
+    }
+    if (a === 'asplayer' && gm) {
+      this.asPlayer = !this.asPlayer;
+      return this.refresh(true);
+    }
+    if (a === 'battle' && gm) return this.battleDialog();
+    if (a === 'lock' && gm) return this.save({ locked: !this.state().locked });
+    if (a === 'period' && gm) return this.advance(6);
+    if (a === 'rest' && gm) return this.rest();
+    if (a === 'roll' && gm) {
+      const here = this.partyHex();
+      const heroes = this.heroes();
+      if (here) return this.travelRoll(this.dieOf(here), travelMods(heroes), heroes).then((r) => this.save({ lastDay: this.clock().day }).then(() => (r.kind ? this.openEvent(here, null, r) : null)));
+    }
+    if (a === 'open' && gm) return this.openScene();
+    if (a === 'hold' && gm) {
+      clearTimeout(this._autoTimer);
+      this.event = { ...this.event, auto: 0 };
+      game.socket.emit(CH, { t: 'xevent', ...this.event, ct: undefined, roll: undefined });
+      return this.refresh();
+    }
+    if (a === 'close') return this.closeEvent(gm);
+    if (a === 'carto' && gm) return this.rerollCarto();
+    if (a === 'back' && gm) return this.goBack();
+  },
+
+  refresh(redraw = false) {
+    if (!this.root) return;
+    if (redraw) this._redrawLayer();
+    const ret = setting('exploreReturn') ?? {};
+    const map = this.isMap();
+    const combat = game.combat?.started && game.combat?.scene?.id === canvas?.scene?.id;
+    const showBack = game.user.isGM && !map && ret.scene && !combat;
+    if (!map && !showBack) {
+      this.root.hidden = true;
+      return;
+    }
+    this.root.hidden = false;
+    const sb = document.querySelector('#sidebar')?.getBoundingClientRect();
+    const sc = document.querySelector('#scene-controls')?.getBoundingClientRect();
+    this.root.style.setProperty('--xr', `${sb ? Math.max(12, window.innerWidth - sb.left + 12) : 12}px`);
+    this.root.style.setProperty('--xl', `${sc ? sc.right + 12 : 80}px`);
+    if (!map) {
+      this.root.innerHTML = `<div class="osc-exp-back"><button class="osc-xb hot" data-x="back">⟲ VOLTAR AO MAPA</button></div>`;
+      return;
+    }
+    if (combat) {
+      this.root.hidden = true;
+      return;
+    }
+    const st = this.state();
+    const gm = game.user.isGM;
+    const clk = this.clock();
+    const here = this.partyHex();
+    const terr = here ? TERRAINS[this.terrainOf(here)] : null;
+    const heroes = this.heroes();
+    const mods = travelMods(heroes);
+    const base = here ? this.dieOf(here) : 8;
+    const fin = finalDie(base, mods);
+    const pips = PERIODS.map((p, i) => `<span class="osc-xpip ${i === clk.per ? 'on' : i < clk.per ? 'past' : ''}"><i></i>${p.slice(0, 7)}</span>`).join('');
+    const sun = clk.per <= 1 ? '☀' : '☾';
+    const nextTest = st.lastDay !== clk.day ? 'NO PRÓXIMO PASSO' : 'AMANHÃ';
+    const modsHtml = [
+      mods.stepDown ? `<div><b class="c1">Viajante Experiente</b> · ${esc(mods.stepDown)} · dado −1</div>` : '',
+      mods.discoverBy ? `<div><b class="c2">Caçador de Tesouros</b> · ${esc(mods.discoverBy)} · descoberta 1–${mods.discover}</div>` : '',
+      mods.resourceful.length ? `<div><b class="c1">Prático</b> · ${mods.resourceful.map((r) => esc(r.actor.name)).join(', ')} · +PI</div>` : '',
+      mods.cartography.length ? `<div><b class="c3">Cartografia</b> · ${esc(mods.cartography[0])} · ${st.carto ? 'usada' : 'pode rolar de novo'}</div>` : '',
+      mods.multBy ? `<div><b class="c3">${esc(mods.multBy)}</b> · ×${mods.mult}</div>` : '',
+    ].join('');
+    const log = st.log.slice(-4).reverse().map((l) => `<div><span>D${l.d} ${PERIODS[l.p]?.slice(0, 5) ?? ''}</span> ${esc(l.txt)}</div>`).join('') || '<div class="dim">nada ainda</div>';
+    const voters = this._voters().length;
+    const cd = this.countdown ? Math.max(0, Math.ceil((this.countdown.at - Date.now()) / 1000)) : 0;
+    const voteLine = st.locked
+      ? '<div class="osc-xvote lock">MAPA TRAVADO PELO MESTRE</div>'
+      : this.countdown
+        ? `<div class="osc-xvote go">MAIORIA · ANDA EM <span data-cd="vote">${cd}</span> s</div>`
+        : `<div class="osc-xvote">${gm ? 'CLIQUE NUM VIZINHO PARA MOVER (DESEMPATE)' : this.votes.has(game.user.id) ? 'VOTO DADO · CLIQUE DE NOVO PARA TIRAR' : 'CLIQUE NUM HEXÁGONO VIZINHO PARA VOTAR'} · ${this.votes.size}/${voters}</div>`;
+
+    let ev = '';
+    if (this.event) {
+      const e = this.event;
+      const left = e.auto ? Math.max(0, Math.ceil((e.auto - Date.now()) / 1000)) : 0;
+      const danger = e.kind === 'perigo' || e.kind === 'combate';
+      const fresh = this._evKey !== `${e.k}|${e.title}`;
+      this._evKey = `${e.k}|${e.title}`;
+      ev = `<div class="osc-xev ${danger ? 'danger' : ''} ${fresh ? 'fresh' : ''}">
+        <div class="osc-xev-band">${esc(e.top ?? '')}</div>
+        <div class="osc-xev-title">${esc(e.title ?? '')}</div>
+        <div class="osc-xev-sub">${esc(e.sub ?? '')}${e.auto ? ` · abrindo em <span data-cd="ev">${left}</span> s` : ''}</div>
+        ${e.grimoire?.length ? `<div class="osc-xev-sub">Grimório Misterioso (${esc(e.grimoire.join(', '))}): pode fazer uma pergunta ao mestre</div>` : ''}
+        ${gm ? `<div class="osc-xev-btns">
+          ${this.event.canOpen ? '<button class="osc-xb hot" data-x="open">ABRIR CENA</button>' : ''}
+          ${e.auto ? '<button class="osc-xb" data-x="hold">SEGURAR</button>' : ''}
+          ${this.event.roll?.cartoOk ? '<button class="osc-xb" data-x="carto">CARTOGRAFIA: ROLAR DE NOVO</button>' : ''}
+          <button class="osc-xb" data-x="close">FECHAR</button></div>` : ''}
+        ${gm && this.event.ct?.note ? `<div class="osc-xev-note">${esc(this.event.ct.note)}</div>` : ''}
+      </div>`;
+    }
+    if ((this.event?.auto || this.countdown) && !this._ticking) {
+      this._ticking = true;
+      const tick = () => {
+        const set = (sel, at) => {
+          const el = this.root.querySelector(sel);
+          if (el && at) el.textContent = String(Math.max(0, Math.ceil((at - Date.now()) / 1000)));
+        };
+        set('[data-cd="ev"]', this.event?.auto);
+        set('[data-cd="vote"]', this.countdown?.at);
+        if (this.event?.auto || this.countdown) setTimeout(tick, 250);
+        else this._ticking = false;
+      };
+      setTimeout(tick, 250);
+    }
+
+    const editor = gm && this.editor
+      ? `<div class="osc-xpn osc-xed">
+          <div class="osc-xk">EDITOR DO MAPA</div>
+          <div class="osc-xtools">
+            ${[['paint', 'PINCEL'], ['threat', 'AMEAÇA'], ['content', 'CONTEÚDO'], ['reveal', 'REVELAR'], ['party', 'GRUPO']].map(([v, l]) => `<button class="osc-xb sm ${this.tool === v ? 'on' : ''}" data-x="tool" data-v="${v}">${l}</button>`).join('')}
+          </div>
+          <div class="osc-xpal">${Object.entries(TERRAINS).map(([k, t]) => `<button class="osc-xsw ${this.brush === k && this.tool === 'paint' ? 'on' : ''}" data-x="brush" data-v="${k}"><i style="background:#${t.color.toString(16).padStart(6, '0')}"></i>${esc(t.label)}<em>d${t.die}</em></button>`).join('')}</div>
+          <div class="osc-xhint">${{ paint: 'Clique e arraste para pintar.', threat: 'Clique: sobe o dado do hexágono (d6 → d20 → automático).', content: 'Clique num hexágono para ligar combate, masmorra, NPC, assentamento ou local.', reveal: 'Clique: marca ou desmarca como visitado (revela).', party: 'Clique: põe o grupo ali (selecione o token antes, se ainda não foi definido).', off: 'Escolha uma ferramenta.' }[this.tool]}</div>
+          <div class="osc-xrow"><button class="osc-xb sm" data-x="battle">CENAS DE BATALHA</button><button class="osc-xb sm ${this.asPlayer ? 'on' : ''}" data-x="asplayer">VER COMO JOGADOR</button></div>
+        </div>`
+      : '';
+
+    this.root.innerHTML = `
+      <div class="osc-xtime"><span class="osc-xsun">${sun}</span><span class="osc-xday">DIA ${clk.day} · ${clk.label}</span><span class="osc-xpips">${pips}</span></div>
+      <div class="osc-xleft">
+        <div class="osc-xpn">
+          <div class="osc-xk">REGIÃO</div>
+          <div class="osc-xtitle">${esc(canvas.scene.navName || canvas.scene.name)}</div>
+          <div class="osc-xband"></div>
+          <div class="osc-xk dim">HEXÁGONO ATUAL</div>
+          <div class="osc-xterr">${terr ? `${esc(terr.label).toUpperCase()} · ${THREAT[base] ?? ''} d${base}` : 'SEM GRUPO NO MAPA'}</div>
+        </div>
+        ${editor || `<div class="osc-xpn">
+          <div class="osc-xk">DIÁRIO</div>
+          <div class="osc-xlog">${log}</div>
+        </div>`}
+      </div>
+      <div class="osc-xright">
+        <div class="osc-xpn">
+          <div class="osc-xk">TESTE DE VIAGEM · ${nextTest}</div>
+          <div class="osc-xdie">${fin !== base ? `<s>d${base}</s> → ` : ''}<b>d${fin}</b></div>
+          <div class="osc-xmods">${modsHtml || '<div class="dim">nenhum poder de viagem no grupo</div>'}</div>
+        </div>
+        ${gm ? `<div class="osc-xgm">
+          <button class="osc-xb ${this.editor ? 'on' : ''}" data-x="editor">✎ EDITOR</button>
+          <button class="osc-xb ${st.locked ? 'on' : ''}" data-x="lock">${st.locked ? 'DESTRAVAR' : 'TRAVAR MAPA'}</button>
+          <button class="osc-xb" data-x="roll">ROLAR VIAGEM</button>
+          <button class="osc-xb" data-x="period">AVANÇAR PERÍODO</button>
+          <button class="osc-xb" data-x="rest">DESCANSO → MANHÃ</button>
+        </div>` : ''}
+      </div>
+      ${this.editor ? '' : voteLine}
+      ${ev}`;
+  },
+};

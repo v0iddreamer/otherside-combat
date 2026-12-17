@@ -11,8 +11,10 @@ import { bindUiSounds, sfx } from './sfx.mjs';
 import { registerBroadcastSettings, initBroadcast } from './broadcast.mjs';
 import { shareGmPersonal } from './personal.mjs';
 import { initFoeIdle, updateFoeIdle } from './foe-idle.mjs';
+import { Explore } from './explore.mjs';
 
 Hooks.once('init', () => {
+  Explore.registerSettings();
   registerSettings(() => {
     Stage.refresh();
     updateFoeIdle();
@@ -71,6 +73,7 @@ Hooks.once('ready', () => {
   initBroadcast();
   shareGmPersonal();
   initFoeIdle();
+  Explore.init(Stage.root);
   bindUiSounds(Stage.root);
   game.modules.get(MODULE_ID).api = {
     refresh: () => Stage.refresh(),
@@ -93,6 +96,8 @@ Hooks.once('ready', () => {
     scan: (actor, result) => testScan(actor, result),
     /** Testar um som: api.sfx('confirm' | 'victory' | ...) */
     sfx,
+    /** Exploração: api.explore.enable(cena), api.explore.step('i,j') */
+    explore: Explore,
   };
   console.log(`${MODULE_ID} | pronto (tema: ${setting('theme')})`);
 });
