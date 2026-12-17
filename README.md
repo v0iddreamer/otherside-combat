@@ -1,4 +1,4 @@
-# Otherside — Combate JRPG (Fabula Ultima) · v0.23.5
+# Otherside — Combate JRPG (Fabula Ultima) · v0.23.6
 
 Módulo novo, escrito do zero a partir do mockup "Otherside — conceito de combate".
 Foundry VTT v14 + sistema Fabula Ultima (projectfu) 5.x.
@@ -28,7 +28,7 @@ Foundry VTT v14 + sistema Fabula Ultima (projectfu) 5.x.
 1. Crie uma cena com a imagem do mapa e ponha nela o token do ator **Grupo** do projectfu.
 2. Na faixa de ferramentas do mestre (canto de cima à direita, fora do combate), clique **MAPA** (ou clique direito na cena → **Otherside: usar como mapa de região**, se o seu Foundry mostrar). Se a grade não for hexagonal, o módulo oferece trocar; ajuste o tamanho do hexágono na configuração da cena (2 hexágonos = 1 dia de Viagem, 6 h cada).
 3. No painel do mapa, **✎ EDITOR**: PINCEL (terreno, já com o dado de Viagem), AMEAÇA (troca o dado de um hexágono), CONTEÚDO (combate, masmorra, NPC, assentamento ou local; arraste Cena, Diário ou Atores para os campos), REVELAR, GRUPO (põe o token). **CENAS DE BATALHA** escolhe a cena de combate de cada terreno.
-4. Jogadores clicam num hexágono vizinho para votar; a maioria anda em 3 s. O mestre clica para desempatar. O teste de Viagem sai sozinho no 1º passo de cada dia, com Viajante Experiente, Caçador de Tesouros, Prático, Cartografia, Cozinheiro Viajante, Grimório Misterioso e veículo do Piloto.
+4. Jogadores clicam num hexágono vizinho para votar; a maioria anda em 3 s. O mestre clica para desempatar. O teste de Viagem sai sozinho a cada 2 hexágonos (1 dia de Viagem), com Viajante Experiente, Caçador de Tesouros, Prático, Cartografia, Cozinheiro Viajante, Grimório Misterioso e veículo do Piloto.
 5. Hexágono com conteúdo: zoom, card para todos e a cena abre em 4 s (SEGURAR para esperar). Combate: monta os tokens, cria o combate com os heróis e começa. Ao terminar, volta ao mapa sozinho (ou ⟲ VOLTAR AO MAPA).
 O conteúdo fica num diário só do mestre ("Otherside · conteúdo · nome da cena").
 
@@ -84,3 +84,4 @@ Tema, cut-ins (todos / só grandes / só heróis / desligados), cut-in grande do
 - 0.23.3: editor do mapa e voto leem o clique direto no canvas do Foundry (os eventos do palco PIXI não chegavam no v14); com ferramenta do editor ativa, o clique não seleciona nem arrasta nada do Foundry.
 - 0.23.5: reorganização por dentro (nada muda no visual): mensagens entre computadores num canal só, com dois mestres conectados só o mestre responsável grava e transmite, remendos no Foundry/FU/Sequencer conferidos e listados, erros antes escondidos agora guardados (opção "Modo depuração" mostra no console) e Diagnóstico pelo console: game.modules.get('otherside-combat').api.diagnose().
 - 0.23.4: pintura do terreno não some mais: o mapa grava em fila e só as chaves que mudaram (antes um traço novo podia regravar o terreno vazio por cima do resto).
+- 0.23.6: teste de Viagem a cada 2 hexágonos andados (1 dia de Viagem), no primeiro passo de cada par; antes era um por dia do calendário (4 hexágonos). Descanso zera a contagem.

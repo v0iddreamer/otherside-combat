@@ -137,6 +137,7 @@ export const Explore = {
       party: s.party ?? null,
       t0: Number.isFinite(s.t0) ? s.t0 : 0,
       lastDay: s.lastDay ?? 0,
+      legs: Number(s.legs) || 0, // hexágonos andados desde o último teste (2 = 1 dia de Viagem)
       carto: !!s.carto,
       locked: !!s.locked,
       log: Array.isArray(s.log) ? s.log : [],
@@ -690,16 +691,16 @@ export const Explore = {
       const before = this.clock();
       const heroes = this.heroes();
       const mods = travelMods(heroes);
-      // teste de Viagem: 1º passo de cada dia
+      // 0.23.6: teste de Viagem a cada dia de Viagem = 2 hexágonos (no 1º passo de cada par), não por dia do calendário
       let roll = null;
-      if (st.lastDay !== before.day) roll = await this.travelRoll(Math.max(this.dieOf(from), this.dieOf(k)), mods, heroes);
+      if (st.legs % 2 === 0) roll = await this.travelRoll(Math.max(this.dieOf(from), this.dieOf(k)), mods, heroes);
       const c = canvas.grid.getCenterPoint(parse(k));
       await t.document.update({ x: c.x - t.w / 2, y: c.y - t.h / 2 });
       const visited = [...st.visited.filter((v) => v !== k), k];
       const terr = TERRAINS[this.terrainOf(k)]?.label ?? '';
       const log = [...st.log, { d: before.day, p: before.per, txt: `→ ${terr}` }].slice(-40);
       if (roll) log.push({ d: before.day, p: before.per, txt: `Viagem d${roll.die} → ${roll.total}${roll.kind ? ` · ${roll.kind === 'perigo' ? 'PERIGO' : 'DESCOBERTA'}` : ''}` });
-      await this.save({ visited, log: log.slice(-40), lastDay: roll ? before.day : st.lastDay });
+      await this.save({ visited, log: log.slice(-40), legs: (st.legs + 1) % 2 });
       await game.time.advance((6 / Math.max(1, mods.mult)) * HOUR);
       this._emitPan(c, 1);
       const after = this.clock();
@@ -892,7 +893,7 @@ export const Explore = {
     const next = Math.ceil((dt + 1) / (24 * HOUR)) * 24 * HOUR;
     await game.time.advance(next - dt);
     const log = [...st.log, { ...this._now(), txt: 'Descanso: começa um novo dia' }].slice(-40);
-    await this.save({ carto: false, log });
+    await this.save({ carto: false, log, legs: 0 });
   },
 
   /* ------------------------------------------------------------ socket */
@@ -950,7 +951,7 @@ export const Explore = {
     if (a === 'roll' && gm) {
       const here = this.partyHex();
       const heroes = this.heroes();
-      if (here) return this.travelRoll(this.dieOf(here), travelMods(heroes), heroes).then((r) => this.save({ lastDay: this.clock().day }).then(() => (r.kind ? this.openEvent(here, null, r) : null)));
+      if (here) return this.travelRoll(this.dieOf(here), travelMods(heroes), heroes).then((r) => this.save({ legs: 1 }).then(() => (r.kind ? this.openEvent(here, null, r) : null)));
     }
     if (a === 'open' && gm) return this.openScene();
     if (a === 'hold' && gm) {
@@ -999,7 +1000,7 @@ export const Explore = {
     const fin = finalDie(base, mods);
     const pips = PERIODS.map((p, i) => `<span class="osc-xpip ${i === clk.per ? 'on' : i < clk.per ? 'past' : ''}"><i></i>${p.slice(0, 7)}</span>`).join('');
     const sun = clk.per <= 1 ? '☀' : '☾';
-    const nextTest = st.lastDay !== clk.day ? 'NO PRÓXIMO PASSO' : 'AMANHÃ';
+    const nextTest = st.legs % 2 === 0 ? 'NO PRÓXIMO PASSO' : 'DAQUI A 2 PASSOS';
     const modsHtml = [
       mods.stepDown ? `<div><b class="c1">Viajante Experiente</b> · ${esc(mods.stepDown)} · dado −1</div>` : '',
       mods.discoverBy ? `<div><b class="c2">Caçador de Tesouros</b> · ${esc(mods.discoverBy)} · descoberta 1–${mods.discover}</div>` : '',
