@@ -13,6 +13,8 @@ import { shareGmPersonal } from './personal.mjs';
 import { initFoeIdle, updateFoeIdle } from './foe-idle.mjs';
 import { Explore } from './explore.mjs';
 import { diagnose, quickCheck } from './core/diagnostics.mjs';
+import { wrap, missing } from './core/patches.mjs';
+import { quiet } from './core/log.mjs';
 
 Hooks.once('init', () => {
   Explore.registerSettings();
@@ -129,8 +131,8 @@ function hideTurnMarker() {
       if (setting('enabled') === false || setting('glowTurn') === false) return;
       const m = token?.turnMarker;
       if (m && m.visible) m.visible = false;
-    } catch (_e) {
-      /* nada */
+    } catch (err) {
+      quiet('main', err);
     }
   };
   Hooks.on('refreshToken', off);
@@ -145,12 +147,9 @@ function hideTurnMarker() {
 function hideFoundryTarget() {
   const T = CONFIG.Token?.objectClass ?? foundry.canvas?.placeables?.Token;
   const proto = T?.prototype;
-  if (!proto || proto._oscTarget) return;
-  proto._oscTarget = true;
-  const wrap = (name) => {
-    const orig = proto[name];
-    if (typeof orig !== 'function') return;
-    proto[name] = function (...args) {
+  if (!proto) return missing('foundry.Token.target', 'classe Token não encontrada');
+  const hide = (name) =>
+    wrap(`foundry.Token.${name}`, proto, name, (orig) => function (...args) {
       const out = orig.apply(this, args);
       try {
         if (setting('enabled') !== false && setting('hideFoundryTarget') !== false && inCombat()) {
@@ -159,14 +158,13 @@ function hideFoundryTarget() {
             else if (g) g.visible = false;
           }
         }
-      } catch (_e) {
-        /* nada */
+      } catch (err) {
+        quiet('esconder alvo do Foundry', err);
       }
       return out;
-    };
-  };
-  wrap('_refreshTarget');
-  wrap('_drawTarget');
+    });
+  hide('_refreshTarget');
+  if (typeof proto._drawTarget === 'function') hide('_drawTarget'); // só existe em algumas versões
   // borda laranja de token selecionado e setas de alvo: escondidas depois de cada refresh do token
   const off = (token) => {
     try {
@@ -175,8 +173,8 @@ function hideFoundryTarget() {
         const g = token?.[k];
         if (g && 'visible' in g) g.visible = false;
       }
-    } catch (_e) {
-      /* nada */
+    } catch (err) {
+      quiet('main', err);
     }
   };
   Hooks.on('refreshToken', off);
@@ -188,8 +186,8 @@ function hideFoundryTarget() {
       for (const t of canvas?.tokens?.placeables ?? []) {
         try {
           t.renderFlags?.set?.({ refreshState: true, refreshTarget: true });
-        } catch (_e) {
-          /* nada */
+        } catch (err) {
+          quiet('main', err);
         }
       }
     }, 60);
@@ -209,16 +207,13 @@ function inCombat() {
 function hideFoundryNumbers() {
   const iface = canvas?.interface;
   const proto = iface ? Object.getPrototypeOf(iface) : null;
-  if (!proto?.createScrollingText || proto.createScrollingText._osc) return;
-  const orig = proto.createScrollingText;
-  const patched = function (origin, content, ...rest) {
+  if (!proto) return; // sem canvas ainda: tenta de novo no canvasReady
+  wrap('foundry.createScrollingText', proto, 'createScrollingText', (orig) => function (origin, content, ...rest) {
     try {
       if (setting('enabled') !== false && setting('hideFoundryNumbers') !== false && game.combat?.started && /\d/.test(String(content ?? ''))) return null;
-    } catch (_e) {
-      /* nada */
+    } catch (err) {
+      quiet('esconder números do Foundry', err);
     }
     return orig.call(this, origin, content, ...rest);
-  };
-  patched._osc = true;
-  proto.createScrollingText = patched;
+  });
 }

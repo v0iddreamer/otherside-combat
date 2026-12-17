@@ -13,6 +13,12 @@ https://claude.ai/artifact/YCGTRDwMPhZjiELX7ZVeR5
 
 A mudança para essas pastas é feita por fases. Arquivo que ainda não mudou de lugar segue valendo onde está.
 
+## Estado da reorganização
+
+- Fase 0 (checagem + diagnóstico) e fase 1 (uma linha só, `main`): feitas.
+- Fase 2 (núcleo), 0.23.5: `core/bus.mjs` (um ouvinte de socket, lista de tipos, `isActiveGM`), `core/patches.mjs` (`wrap`/`wrapGetter` com registro), `core/log.mjs` (`quiet`/`fail`, setting client `debug`). Falta: configurações da Exploração e da Transmissão ainda registradas nos arquivos delas; gravações de jogador via `CONFIG.queries`.
+- Fases 3 e 4: a fazer.
+
 ## Regras
 
 1. Só as pontes falam com código alheio (`projectfu.*`, `Sequencer`, nomes internos do Foundry).

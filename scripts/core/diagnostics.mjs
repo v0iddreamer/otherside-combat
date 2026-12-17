@@ -10,6 +10,8 @@
  * e não no meio da sessão.
  */
 import { MODULE_ID, esc } from '../util.mjs';
+import { patched } from './patches.mjs';
+import { recent } from './log.mjs';
 
 /** Gravidade: 'erro' quebra uma parte do módulo; 'aviso' só desliga algo opcional. */
 const ERR = 'erro';
@@ -75,6 +77,7 @@ function checks() {
     ['Azure', 'Sequencer ativo', () => seqOn, opt(azureOn)],
     ['Azure', 'Sequencer carregado (Sequence)', () => !seqOn || typeof Sequence !== 'undefined', opt(azureOn)],
     ['Azure', 'ponte instalada no Hooks.callAll', () => !(azureOn && seqOn) || !!H.callAll?.__osc, opt(azureOn && seqOn)],
+    ...[...patched].map(([id, r]) => ['Remendos', `aplicado: ${id}`, () => (r.ok ? true : false), WARN]),
     ['Outros', 'fu-jrpg-combat (antigo) desligado', () => !game.modules.get('fu-jrpg-combat')?.active, ERR],
   ];
 }
@@ -116,8 +119,10 @@ export async function diagnose({ dialog = true } = {}) {
     };
     const head = `<p>Otherside v${esc(mod?.version ?? '?')} · Foundry v${esc(game.version)} · ${esc(game.system?.id)} v${esc(game.system?.version)}</p>`;
     const sum = bad.length ? `<p><b>${errors} erro(s)</b> e ${bad.length - errors} aviso(s). Mande um print desta janela no projeto.</p>` : '<p><b>Tudo certo.</b></p>';
+    const errs = recent.slice(-10).reverse().map((e) => `<li><code>${esc(e.at)}</code> ${esc(e.part)}: ${esc(e.msg)}</li>`).join('');
+    const tail = errs ? `<p>Últimos erros tolerados (${recent.length}):</p><ul style="font-size:11px">${errs}</ul>` : '';
     const table = `<table style="font-size:12px"><tbody>${[...bad, ...rows.filter((r) => r.ok)].map(line).join('')}</tbody></table>`;
-    await D.prompt({ window: { title: 'Otherside: diagnóstico' }, position: { width: 620 }, content: head + sum + table, ok: { label: 'Fechar' } }).catch(() => null);
+    await D.prompt({ window: { title: 'Otherside: diagnóstico' }, position: { width: 620 }, content: head + sum + table + tail, ok: { label: 'Fechar' } }).catch(() => null);
   }
   return rows;
 }

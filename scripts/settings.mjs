@@ -57,6 +57,8 @@ export function registerSettings(onChange) {
   world('foeIdle', 'Tokens dos inimigos animados', 'Durante o combate, os tokens das criaturas respiram de leve, avançam um pouco na vez delas e tremem ao levar dano. Só o desenho mexe; a posição no mapa não muda.', Boolean, true);
   world('streamFollowsGm', 'Transmissão usa a personalização do mestre', 'A tela do usuário Transmissão (OBS) copia o tema, as cores e as fontes que o mestre escolheu em PERSONALIZAR.', Boolean, true);
   game.settings.register(MODULE_ID, 'layout', { scope: 'client', config: false, type: Object, default: {}, onChange });
+  // revisão de arquitetura (17/12): erros tolerados aparecem no console só com isto ligado
+  client('debug', 'Modo depuração (só para você)', 'Mostra no console (F12) os erros pequenos que o módulo tolera sem parar. Ligue só quando for mandar um print para correção.', Boolean, false);
   client('uiScale', 'Tamanho da interface (só para você)', 'Ajuste fino do tamanho, em %.', Number, 100, { range: { min: 70, max: 140, step: 5 } });
 }
 

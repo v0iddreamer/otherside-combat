@@ -3,6 +3,7 @@
  * Nada é gravado na cena além da escolha (flag); ao fim do combate o fundo original volta.
  */
 import { MODULE_ID, route, warn } from './util.mjs';
+import { quiet } from './core/log.mjs';
 
 const FLAG = 'battleBg';
 
@@ -134,8 +135,8 @@ export class BattleBg {
         s.mesh.width = s.w;
         s.mesh.height = s.h;
       }
-    } catch (_e) {
-      /* canvas já foi desmontado */
+    } catch (err) {
+      quiet('battle-bg: canvas já foi desmontado', err);
     }
   }
 }

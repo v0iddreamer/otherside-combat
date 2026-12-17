@@ -5,8 +5,8 @@
  * O teste é o do próprio FU (game.projectfu.Checks.attributeCheck), então aparece no chat normal.
  */
 import { MODULE_ID, esc, num } from './util.mjs';
+import { Bus } from './core/bus.mjs';
 
-const CH = `module.${MODULE_ID}`;
 const ATTR = { dex: 'DES', ins: 'AST', mig: 'VIG', wlp: 'VON' };
 let onChange = null;
 
@@ -16,14 +16,8 @@ export const GroupCheck = {
 
   init(cb) {
     onChange = cb;
-    try {
-      game.socket.on(CH, (msg) => {
-        if (msg?.t === 'gcheck') this._apply(msg.state);
-        else if (msg?.t === 'gcheck-done') this._markDone(msg.id, msg.actorId, false);
-      });
-    } catch (err) {
-      console.warn(`${MODULE_ID} | socket indisponível (teste pedido)`, err);
-    }
+    Bus.on('gcheck', (msg) => this._apply(msg.state));
+    Bus.on('gcheck-done', (msg) => this._markDone(msg.id, msg.actorId, false));
   },
 
   _apply(state) {
@@ -35,7 +29,7 @@ export const GroupCheck = {
     const s = this.state;
     if (!s || s.id !== id) return;
     if (!s.done.includes(actorId)) s.done.push(actorId);
-    if (send) game.socket.emit(CH, { t: 'gcheck-done', id, actorId });
+    if (send) Bus.emit('gcheck-done', { id, actorId });
     // todos rolaram: o aviso some sozinho depois de um tempo
     if (s.actors.every((a) => s.done.includes(a))) setTimeout(() => this.state?.id === id && this._apply(null), 6000);
     onChange?.();
@@ -76,14 +70,14 @@ export const GroupCheck = {
     });
     if (!res || !res.actors.length) return;
     const state = { id: foundry.utils.randomID(), ...res, done: [], at: Date.now() };
-    game.socket.emit(CH, { t: 'gcheck', state });
+    Bus.emit('gcheck', { state });
     this._apply(state);
   },
 
   /** Mestre: cancela o aviso para todos. */
   cancel() {
     if (!game.user.isGM) return;
-    game.socket.emit(CH, { t: 'gcheck', state: null });
+    Bus.emit('gcheck', { state: null });
     this._apply(null);
   },
 

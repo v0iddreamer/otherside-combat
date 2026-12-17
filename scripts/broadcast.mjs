@@ -5,6 +5,8 @@
  */
 import { MODULE_ID, setting, isStreamUser } from './util.mjs';
 import * as FU from './fu.mjs';
+import { Bus, isActiveGM } from './core/bus.mjs';
+import { quiet } from './core/log.mjs';
 
 /** Opções que dependem da lista de usuários: registradas no setup (os usuários já existem). */
 export function registerBroadcastSettings(onChange) {
@@ -33,7 +35,6 @@ export function registerBroadcastSettings(onChange) {
   });
 }
 
-const CH = `module.${MODULE_ID}`;
 
 export function initBroadcast() {
   // 📡 na lista de jogadores (todos veem quem é a transmissão e se está conectada)
@@ -51,8 +52,8 @@ export function initBroadcast() {
         return orig(data, ...rest);
       };
     }
-  } catch (_e) {
-    /* nada */
+  } catch (err) {
+    quiet('broadcast', err);
   }
   initFollowGm();
 
@@ -65,8 +66,8 @@ export function initBroadcast() {
       const windowed = app?.hasFrame === true || (app?.hasFrame === undefined && app?.options?.popOut === true);
       if (!windowed) return;
       setTimeout(() => app?.close?.({ animate: false }), 0);
-    } catch (_e) {
-      /* nada */
+    } catch (err) {
+      quiet('broadcast', err);
     }
   };
   Hooks.on('renderApplicationV2', shut);
@@ -77,8 +78,8 @@ export function initBroadcast() {
     try {
       const apps = [...(foundry.applications?.instances?.values?.() ?? []), ...Object.values(ui.windows ?? {})];
       for (const app of apps) if (app?.rendered !== false) shut(app);
-    } catch (_e) {
-      /* nada */
+    } catch (err) {
+      quiet('broadcast', err);
     }
   };
   sweep();
@@ -90,8 +91,8 @@ export function initBroadcast() {
       const c = canvas?.controls;
       if (c?.cursors) c.cursors.visible = false;
       if (c?.rulers) c.rulers.visible = false;
-    } catch (_e) {
-      /* nada */
+    } catch (err) {
+      quiet('broadcast', err);
     }
   };
   Hooks.on('canvasReady', quiet);
@@ -168,8 +169,8 @@ function initCamera() {
         if (p) pts.push(p);
       }
       if (pts.length) pan(pts);
-    } catch (_e) {
-      /* nada */
+    } catch (err) {
+      quiet('broadcast', err);
     }
   });
 }
@@ -199,35 +200,24 @@ function initGmView() {
       timer = 0;
       const id = setting('streamUser');
       if (!id || !game.users.get(id)?.active || setting('streamView') !== 'gm') return;
-      // com dois mestres conectados, só o primeiro manda
-      const first = game.users.find((u) => u.isGM && u.active);
-      if (first && first.id !== game.user.id) return;
+      // com dois mestres conectados, só o mestre responsável (activeGM) manda
+      if (!isActiveGM()) return;
       const v = gmView();
       if (!v) return;
       const j = JSON.stringify(v);
       if (j === last && !force) return;
       last = j;
-      try {
-        game.socket.emit(CH, v);
-      } catch (_e) {
-        /* sem socket */
-      }
+      Bus.emit('view', v);
     }, force ? 0 : 180);
   };
   Hooks.on('canvasPan', () => send());
   Hooks.on('canvasReady', () => setTimeout(() => send(true), 300));
   Hooks.on('collapseSidebar', () => send());
   window.addEventListener('resize', () => send());
-  try {
-    game.socket.on(CH, (m) => {
-      if (m?.t === 'view?') {
-        last = '';
-        send(true);
-      }
-    });
-  } catch (_e) {
-    /* sem socket */
-  }
+  Bus.on('view?', () => {
+    last = '';
+    send(true);
+  });
 }
 
 function initFollowGm() {
@@ -238,18 +228,8 @@ function initFollowGm() {
     const scale = Math.max(min, Math.min(max, window.innerWidth / m.w));
     canvas.animatePan?.({ x: m.x, y: m.y, scale, duration: 300 });
   };
-  try {
-    game.socket.on(CH, (m) => m?.t === 'view' && apply(m));
-  } catch (_e) {
-    /* sem socket */
-  }
-  const ask = () => {
-    try {
-      game.socket.emit(CH, { t: 'view?' });
-    } catch (_e) {
-      /* sem socket */
-    }
-  };
+  Bus.on('view', apply);
+  const ask = () => Bus.emit('view?');
   Hooks.on('canvasReady', () => setTimeout(ask, 500));
   setTimeout(ask, 800);
 }

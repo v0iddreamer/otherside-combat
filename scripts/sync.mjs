@@ -3,9 +3,8 @@
  * (menu aberto, item sob o mouse, alvos marcados). Os outros desenham isso sem poder clicar.
  * Usa o socket do próprio módulo (module.json: "socket": true). Mensagens pequenas, só quando muda.
  */
-import { MODULE_ID } from './util.mjs';
+import { Bus } from './core/bus.mjs';
 
-const CH = `module.${MODULE_ID}`;
 let onRemote = null;
 let lastSent = '';
 let timer = 0;
@@ -17,15 +16,10 @@ export const Sync = {
 
   init(onChange) {
     onRemote = onChange;
-    try {
-      game.socket.on(CH, (msg) => {
-        if (!msg || msg.t !== 'focus') return;
-        Sync.remote = { ...msg, at: Date.now() };
-        onRemote?.();
-      });
-    } catch (err) {
-      console.warn(`${MODULE_ID} | socket indisponível`, err);
-    }
+    Bus.on('focus', (msg) => {
+      Sync.remote = { ...msg, at: Date.now() };
+      onRemote?.();
+    });
   },
 
   /** Envia o estado (com intervalo mínimo de 120 ms e só quando muda). */
@@ -41,11 +35,7 @@ export const Sync = {
       const j = JSON.stringify(s);
       if (j === lastSent) return;
       lastSent = j;
-      try {
-        game.socket.emit(CH, { t: 'focus', ...s });
-      } catch (_e) {
-        /* sem socket: o espectador só não acompanha */
-      }
+      Bus.emit('focus', s);
     }, 120);
   },
 
