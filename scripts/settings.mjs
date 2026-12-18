@@ -34,6 +34,8 @@ export function registerSettings(onChange) {
   world('glitch', 'Efeito glitch', 'Tremidas RGB nos títulos e no cut-in.', Boolean, true);
   world('hideTah', 'Esconder o Token Action HUD em combate', 'A interface já tem todos os comandos de combate.', Boolean, true);
   world('hideFoundry', 'Esconder barra de macros e lista de jogadores em combate', 'Deixa o canto de baixo livre para o busto e os cards.', Boolean, true);
+  world('resultPanel', 'Resultado com APLICAR', 'Depois de cada ataque, magia ou item, o mestre e quem agiu veem o resultado em cima do grupo, com um botão por alvo que aplica o dano, a cura ou o efeito (o mesmo botão do chat). Assim o chat pode ficar recolhido no combate.', Boolean, true);
+  client('chatCombat', 'Recolher o chat no combate (só para você)', 'Quando o combate começa, a barra lateral (chat) recolhe; quando ele acaba, abre de novo. O resultado de cada ação aparece na tela com o botão APLICAR.', Boolean, true);
   world('skillBand', 'Faixa da habilidade usada', 'Ao usar ataque, habilidade, magia ou item em combate, mostra uma faixa com o ícone e o nome para todos.', Boolean, true);
   world('heroColors', 'Cor de cada herói na vez dele', 'Cada herói pode ter uma cor (clique direito no card → Cor do personagem). Na vez dele, a interface toda troca para essa cor; fora dela, volta ao tema da mesa.', Boolean, true);
   world('foeFocus', 'Vez das criaturas em destaque', 'Na vez de uma criatura, o mapa e a interface ficam em cinza, menos a criatura da vez, o painel dela e os alvos.', Boolean, true);

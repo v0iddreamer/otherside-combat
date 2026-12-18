@@ -12,6 +12,7 @@
 import { MODULE_ID, esc, setting } from '../../util.mjs';
 import { Bus, isActiveGM } from '../../core/bus.mjs';
 import { fail } from '../../core/log.mjs';
+import { Shell } from '../shell/shell.mjs';
 import { Settlements, TENT_IP } from '../settlements/settlement.mjs';
 import { BOND_PAIRS, BOND_MAX, emotionPt, bondsOf, writeBonds, campActivitiesOf, fpOf, isVillain, addExp, res } from '../../fu.mjs';
 
@@ -29,6 +30,27 @@ export const Interlude = {
   },
 
   init(stageRoot) {
+    // 18/12: na casca, o Interlúdio é um modo (faixa + barra do mestre) e o painel é a janela central
+    Shell.register('interlude', {
+      priority: 40,
+      active: () => this.st().on,
+      strip: () => ({ label: `INTERLÚDIO · ${PLACES[this.st().place] ?? ''}`, right: this.st().rested ? 'DESCANSO FEITO' : '' }),
+      gm: () => {
+        const s = this.st();
+        const items = Object.entries(PLACES).map(([k, l]) => ({ il: 'place', v: k, label: l, on: s.place === k }));
+        if (!s.rested) {
+          items.push(
+            { il: 'set-tent', label: `BARRACA MÁGICA · ${TENT_IP} PI` },
+            { il: 'set-host', label: 'HOSPITALIDADE' },
+            { il: 'set-safe', label: 'LOCAL SEGURO' },
+            { il: 'rested', label: 'JÁ DESCANSARAM', title: 'Ex.: estalagem no card do assentamento' },
+          );
+        }
+        items.push({ il: 'close', label: 'ENCERRAR INTERLÚDIO', end: true });
+        return { title: 'INTERLÚDIO', items };
+      },
+      onClick: (ev) => this._onClick(ev),
+    });
     this.root = document.createElement('div');
     this.root.className = 'osc-il';
     this.root.hidden = true;
@@ -252,8 +274,10 @@ export const Interlude = {
     this._pending = false;
     const s = this.st();
     this.root.hidden = !s.on;
+    Shell.refresh();
     if (!s.on) {
       this.root.innerHTML = '';
+      Shell.center('interlude', null, false);
       return;
     }
     const gm = game.user.isGM;
@@ -266,30 +290,20 @@ export const Interlude = {
       : '';
     const restBox = gm
       ? `<div class="osc-il-gm">
-          <div class="osc-xk">DESCANSO · LB p.90 ${s.rested ? '· FEITO' : ''}</div>
-          <div class="osc-xev-btns">
-            ${Object.entries(PLACES).map(([k, l]) => `<button class="osc-xb sm ${s.place === k ? 'on' : ''}" data-il="place" data-v="${k}">${l}</button>`).join('')}
-          </div>
-          ${s.rested ? '' : `<div class="osc-xev-btns">
-            <button class="osc-xb sm" data-il="set-tent">BARRACA MÁGICA · ${TENT_IP} PI</button>
-            <button class="osc-xb sm" data-il="set-host">HOSPITALIDADE</button>
-            <button class="osc-xb sm" data-il="set-safe">LOCAL SEGURO</button>
-            <button class="osc-xb sm" data-il="rested" title="Já descansaram (ex.: estalagem no card do assentamento)">JÁ DESCANSARAM</button>
-          </div>`}
           <div class="osc-xk" data-box="exp">FIM DA SESSÃO · LB p.226
             <span>Fabula gastos <input type="number" name="fab" min="0" value="${sp.fabula}"></span>
             <span>Ultima gastos <input type="number" name="ult" min="0" value="${sp.ultima}"></span>
             <span>= ${5 + Number(sp.ultima) + Math.floor(Number(sp.fabula) / Math.max(1, heroes.length))} EXP cada</span>
             <button class="osc-xb sm" data-il="exp">DAR EXP</button>
           </div>
-          <div class="osc-xev-btns"><button class="osc-xb" data-il="close">ENCERRAR INTERLÚDIO</button></div>
         </div>`
       : '';
-    this.root.innerHTML = `<div class="osc-il-panel">
+    this.root.innerHTML = `<div class="osc-z4 osc-il-panel">
         <div class="osc-xev-band">INTERLÚDIO · ${PLACES[s.place] ?? ''}</div>
         <div class="osc-il-heroes">${heroes.map((h) => this._heroCard(h, s)).join('')}</div>
         ${restBox}
         ${mine.map((h) => this._ownForms(h, s, heroes)).join('')}
       </div>${focus}`;
+    Shell.center('interlude', this.root.querySelector('.osc-z4'), true);
   },
 };

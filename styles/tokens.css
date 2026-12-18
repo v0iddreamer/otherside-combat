@@ -1,0 +1,44 @@
+/*
+ * Otherside · tokens (18/12/2026, reconstrução da tela)
+ * Único lugar com valores soltos de tamanho, camada e cor de sentido. Regras em docs/LAYOUT_SPEC.md.
+ * As cores de identidade (--accent, --panel-a, --edge…) continuam vindo do tema em otherside.css.
+ */
+#osc-root {
+  /* cores de sentido: fixas em todos os temas (cor + forma/texto, nunca só cor) */
+  --sem-life: #ff4f9a;
+  --sem-mana: #4aa8ff;
+  --sem-danger: #ff5a36;
+  --sem-discovery: #c6ff3d;
+  --sem-warn: #ffd23f;
+  --sem-gm: #9b6bff;
+  --sem-read: rgba(11, 10, 26, .78); /* painel de leitura: translúcido, sem borda */
+  --sem-ink: #ffffff;
+  --sem-dim: #b9b4d6;
+
+  /* letra: no máximo 3 tamanhos por tela (+ o comando aberto). Piso de 18 px a 1080p. */
+  --fs-1: 20px;  /* texto de leitura */
+  --fs-2: 28px;  /* comandos e números */
+  --fs-3: 44px;  /* títulos e nomes */
+  --fs-hot: 36px; /* só o comando aberto */
+
+  /* espaço: unidade de 8 px */
+  --sp: 8px;
+
+  /* moldura única: canto cortado de 8 px (sup. esq. e inf. dir.), borda de 2 px */
+  --cut: 8px;
+  --frame-clip: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+  --skew-act: -6deg;  /* elementos de ação */
+  --skew-hot: -12deg; /* seleção atual */
+
+  /* camadas (z-index): só estes seis valores dentro do #osc-root */
+  --z-world: 0;    /* coisas presas ao mapa (marcas sob tokens) */
+  --z-hud: 10;     /* palco do combate, painéis fixos */
+  --z-zone: 20;    /* faixa de modo, barra do mestre, aviso */
+  --z-center: 30;  /* janela central (uma por vez) */
+  --z-moment: 40;  /* cut-ins e telas de momento */
+  --z-overlay: 50; /* menus de contexto e editores abertos por cima de tudo */
+
+  /* movimento: cor 200 ms; deslocamento 100–500 ms */
+  --t-color: 200ms;
+  --t-move: 280ms;
+}

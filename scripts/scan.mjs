@@ -6,6 +6,7 @@
  *   completo (13+ / 10+): + traços, atributos, defesas e afinidades
  *   detalhado (16+ / 13+): + ataques e magias
  */
+import { Shell } from './features/shell/shell.mjs';
 import { MODULE_ID, esc, num, setting } from './util.mjs';
 import * as FU from './fu.mjs';
 import { sfx } from './sfx.mjs';
@@ -87,10 +88,11 @@ function show(actors, result, who) {
   const lv = level(result);
   layer?.remove();
   layer = document.createElement('div');
-  layer.className = 'osc-scan';
+  layer.className = 'osc-scan osc-z4';
   layer.innerHTML = `<div class="osc-scan-head"><span>${esc((who ?? '').toUpperCase())} ESTUDOU</span><button type="button" class="osc-scan-x" title="Fechar">✕</button></div>
     <div class="osc-scan-cards">${actors.slice(0, 3).map((a) => cardHtml(a, lv, result)).join('')}</div>`;
   root.appendChild(layer);
+  Shell.center('scan', layer, true);
   sfx('scan');
   layer.querySelector('.osc-scan-x').addEventListener('click', () => close());
   clearTimeout(timer);
@@ -101,6 +103,7 @@ function close() {
   clearTimeout(timer);
   const el = layer;
   layer = null;
+  Shell.center('scan', null, false);
   if (!el) return;
   el.classList.add('is-out');
   setTimeout(() => el.remove(), 300);

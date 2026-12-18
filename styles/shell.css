@@ -1,0 +1,186 @@
+/*
+ * Otherside · casca da tela (18/12/2026). Carrega depois de otherside.css.
+ * Zonas: 1 faixa de modo · 2 contexto · 3 barra do mestre · 4 janela central · 5 aviso.
+ * Valores só por tokens (styles/tokens.css). Regras em docs/LAYOUT_SPEC.md.
+ */
+#osc-root {
+  --sh-l: 0px;
+  --sh-r: 0px;
+  --sh-t: 0px;
+  --sh-b: 0px;
+  /* centro da área livre (entre as barras do Foundry) */
+  --sh-cx: calc(var(--sh-l) + (100vw - var(--sh-l) - var(--sh-r)) / 2);
+  --sh-w: calc(100vw - var(--sh-l) - var(--sh-r));
+}
+
+.osc-shell { position: absolute; inset: 0; pointer-events: none; z-index: var(--z-zone); font-family: var(--f-ui); color: var(--sem-ink); }
+.osc-shell [hidden] { display: none !important; }
+
+/* ---------------------------------------------------------------- botão da casca */
+#osc-root .osc-sb {
+  pointer-events: auto; cursor: pointer; display: block; width: 100%; box-sizing: border-box; text-align: left;
+  font-family: var(--f-px); font-size: var(--fs-2); line-height: 1.05; letter-spacing: 1px; white-space: normal;
+  color: var(--sem-ink); background: rgba(7, 4, 14, .85);
+  border: 2px solid var(--edge, #22f0ff); border-radius: 0; padding: 6px 14px; margin: 0;
+  clip-path: var(--frame-clip); transform: skewX(var(--skew-act));
+  transition: background var(--t-color), color var(--t-color);
+}
+#osc-root .osc-sb:hover { background: color-mix(in srgb, var(--accent) 22%, rgba(7, 4, 14, .85)); }
+#osc-root .osc-sb:focus-visible { outline: 3px solid var(--sem-warn); outline-offset: 2px; }
+/* principal: borda grossa e texto na cor; sólido só ao passar o mouse */
+#osc-root .osc-sb.is-main { border-width: 3px; border-color: var(--accent); color: var(--accent); }
+#osc-root .osc-sb.is-main:hover { background: var(--accent); color: #07040e; }
+/* seleção atual: o único sólido */
+#osc-root .osc-sb.is-on { background: var(--accent); border-color: var(--accent); color: #07040e; }
+/* encerrar: sempre dourado */
+#osc-root .osc-sb.is-end { border-color: var(--sem-warn); color: var(--sem-warn); }
+#osc-root .osc-sb.is-end:hover { background: var(--sem-warn); color: #07040e; }
+
+/* ---------------------------------------------------------------- 1 faixa de modo */
+#osc-root .osc-z1 {
+  position: absolute; top: calc(var(--sh-t) + var(--sp)); left: var(--sh-cx); transform: translateX(-50%);
+  max-width: calc(var(--sh-w) - 32px); box-sizing: border-box; min-height: 48px;
+  display: flex; align-items: center; gap: calc(var(--sp) * 2); padding: 0 calc(var(--sp) * 2);
+  background: linear-gradient(90deg, transparent, var(--sem-read) 12%, var(--sem-read) 88%, transparent);
+  pointer-events: auto; white-space: nowrap;
+}
+#osc-root .osc-z1-label { font-family: var(--f-px); font-size: var(--fs-2); letter-spacing: 2px; overflow: hidden; text-overflow: ellipsis; }
+#osc-root .osc-z1-right { font-family: var(--f-px); font-size: var(--fs-1); color: var(--sem-dim); letter-spacing: 1px; }
+#osc-root .osc-z1-tabs { display: flex; gap: 6px; }
+#osc-root .osc-tab {
+  font-family: var(--f-px); font-size: var(--fs-1); letter-spacing: 1px; color: var(--sem-ink); cursor: pointer;
+  padding: 2px 12px; background: rgba(7, 4, 14, .85); border: 2px solid var(--edge, #22f0ff); border-radius: 0;
+  clip-path: var(--frame-clip); transform: skewX(var(--skew-act)); transition: background var(--t-color);
+}
+#osc-root .osc-tab:hover { background: color-mix(in srgb, var(--accent) 22%, rgba(7, 4, 14, .85)); }
+#osc-root .osc-tab.is-on { background: var(--accent); border-color: var(--accent); color: #07040e; }
+#osc-root .osc-tab.is-state { cursor: default; border-style: dashed; color: var(--sem-dim); }
+
+/* ---------------------------------------------------------------- 2 painel de contexto */
+#osc-root .osc-z2 {
+  position: absolute; left: calc(var(--sh-l) + var(--sp) * 2); top: calc(var(--sh-t) + 72px); width: 340px;
+  max-height: calc(100vh - var(--sh-t) - var(--sh-b) - 96px); overflow-y: auto; scrollbar-width: thin;
+  display: flex; flex-direction: column; gap: var(--sp); pointer-events: auto; transform: none;
+}
+#osc-root .osc-z2 .osc-xpn { background: var(--sem-read); border: 0; box-shadow: none; transform: none; padding: 12px 16px; }
+#osc-root .osc-z2 .osc-xk { font-family: var(--f-ui); font-size: var(--fs-1); color: var(--sem-dim); letter-spacing: 1px; margin-top: 4px; }
+#osc-root .osc-z2 .osc-xterr { font-family: var(--f-px); font-size: var(--fs-2); }
+#osc-root .osc-z2 .osc-xdie { font-family: var(--f-title); font-size: var(--fs-3); line-height: 1; }
+#osc-root .osc-z2 .osc-xmods, #osc-root .osc-z2 .osc-xlog { font-size: var(--fs-1); }
+#osc-root .osc-z2 summary { cursor: pointer; list-style: none; }
+#osc-root .osc-z2 summary::before { content: "▸ "; }
+#osc-root .osc-z2 details[open] summary::before { content: "▾ "; }
+#osc-root .osc-z2 .osc-xlog > div:nth-child(n + 4) { display: none; } /* só as 3 últimas linhas */
+
+/* ---------------------------------------------------------------- 3 barra do mestre (só o mestre) */
+#osc-root .osc-z3 {
+  position: absolute; right: calc(var(--sh-r) + var(--sp) * 2); top: calc(var(--sh-t) + 72px); width: 280px; box-sizing: border-box;
+  max-height: calc(100vh - var(--sh-t) - var(--sh-b) - 96px); overflow-y: auto; scrollbar-width: thin;
+  display: flex; flex-direction: column; gap: var(--sp); padding: 12px;
+  background: var(--sem-read); border: 2px dashed var(--sem-gm); pointer-events: auto;
+}
+#osc-root .osc-z3[data-collapsed="1"] { width: auto; }
+#osc-root .osc-z3-bar { display: flex; flex-direction: column; gap: var(--sp); }
+#osc-root .osc-z3-head { display: flex; align-items: center; gap: var(--sp); font-family: var(--f-px); font-size: var(--fs-1); letter-spacing: 1px; }
+#osc-root .osc-z3-head > span:first-child { flex: 1; }
+#osc-root .osc-seal { font-family: var(--f-px); font-size: var(--fs-1); color: #07040e; background: var(--sem-gm); padding: 0 8px; }
+#osc-root .osc-z3-fold { cursor: pointer; color: var(--sem-ink); background: none; border: 0; font-size: var(--fs-1); padding: 0 4px; width: auto; }
+#osc-root .osc-z3-sec { display: flex; flex-direction: column; gap: var(--sp); }
+#osc-root .osc-z3-k { font-size: var(--fs-1); color: var(--sem-dim); border-top: 1px solid rgba(155, 107, 255, .45); padding-top: 6px; }
+#osc-root .osc-z3-sec[data-sec="mesa"] .osc-sb, #osc-root .osc-z3-gear .osc-sb { border-style: dashed; border-color: var(--sem-gm); }
+
+/* painel da criatura da vez, agora dentro da barra do mestre */
+#osc-root .osc-z3-slot:empty { display: none; }
+#osc-root .osc-z3-slot .osc-gm { position: static; width: auto; transform: none; left: auto; top: auto; translate: none; margin: 0; }
+#osc-root .osc-z3-slot .osc-gm-in { max-height: none; padding: 10px 12px; }
+#osc-root .osc-z3-slot .osc-gm-name { font-size: var(--fs-2); }
+#osc-root .osc-z3-slot .osc-sub-head { font-size: var(--fs-1); }
+#osc-root .osc-z3-slot .osc-x { color: var(--muted); font-size: var(--fs-1); padding: 0 4px; background: none; border: 0; cursor: pointer; }
+#osc-root .osc-z3-slot .osc-grow {
+  display: flex; justify-content: space-between; gap: var(--sp); width: 100%; box-sizing: border-box; cursor: pointer;
+  font-family: var(--f-px); font-size: var(--fs-1); padding: 4px 10px; color: var(--sem-ink); background: none; border: 0; text-align: left;
+}
+#osc-root .osc-z3-slot .osc-grow:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+#osc-root .osc-z3-slot .osc-grow.is-attack { border: 3px solid var(--accent); color: var(--accent); }
+#osc-root .osc-z3-slot .osc-grow.is-attack:hover { background: var(--accent); color: #07040e; }
+#osc-root .osc-z3-slot .osc-grow.is-open { background: var(--accent); color: #07040e; }
+#osc-root .osc-z3-slot .osc-grow.is-sub { font-family: var(--f-ui); padding-left: 24px; }
+#osc-root .osc-z3-slot .osc-grow.is-sub small { color: var(--sem-mana); }
+#osc-root .osc-z3-slot .osc-grow.is-dim { color: var(--faded); }
+#osc-root .osc-z3-slot .osc-grow.is-end, #osc-root .osc-z3-slot .osc-grow.is-start { border: 2px solid var(--sem-warn); color: var(--sem-warn); margin-top: 6px; }
+
+/* ---------------------------------------------------------------- 4 janela central (uma por vez, fila) */
+#osc-root .osc-z4 {
+  position: absolute !important; left: var(--sh-cx) !important; right: auto !important; bottom: auto !important;
+  top: calc(var(--sh-t) + 112px) !important; transform: translateX(-50%) !important; translate: none !important;
+  width: min(760px, calc(var(--sh-w) - 640px)); min-width: min(520px, calc(var(--sh-w) - 32px)); box-sizing: border-box;
+  max-height: calc(100vh - var(--sh-t) - var(--sh-b) - 220px); overflow-y: auto; scrollbar-width: thin;
+  z-index: var(--z-center); pointer-events: auto;
+}
+#osc-root .osc-z4[data-queued="1"] { display: none !important; }
+#osc-root .osc-qbadge {
+  position: absolute; top: calc(var(--sh-t) + 76px); left: var(--sh-cx); transform: translateX(-50%) skewX(var(--skew-act));
+  z-index: var(--z-center); font-family: var(--f-px); font-size: var(--fs-1); letter-spacing: 1px;
+  background: var(--sem-warn); color: #07040e; padding: 2px 10px;
+}
+/* o Estudar vira janela central: largura própria (até 3 fichas) */
+#osc-root .osc-scan.osc-z4 { width: auto; min-width: 0; max-width: calc(var(--sh-w) - 32px); }
+
+/* ---------------------------------------------------------------- 5 aviso */
+#osc-root .osc-z5 {
+  position: absolute !important; left: var(--sh-cx) !important; right: auto !important; top: auto !important;
+  bottom: calc(var(--sh-b) + 24px) !important; transform: translateX(-50%) skewX(var(--skew-act)) !important;
+  font-family: var(--f-px); font-size: var(--fs-2); letter-spacing: 1px; white-space: nowrap;
+  background: var(--sem-read); border: 2px solid var(--muted); padding: 6px 18px; z-index: var(--z-zone);
+}
+
+/* ---------------------------------------------------------------- resultado com APLICAR */
+#osc-root .osc-ap {
+  position: absolute; left: var(--sh-cx); transform: translateX(-50%); bottom: calc(var(--sh-b) + 190px);
+  width: min(720px, calc(var(--sh-w) - 32px)); box-sizing: border-box; z-index: var(--z-center); pointer-events: auto;
+  background: #0b0a1a; border: 2px solid var(--sem-danger); clip-path: var(--frame-clip); padding: 12px 16px;
+  display: flex; flex-direction: column; gap: var(--sp);
+}
+#osc-root .osc-ap[hidden] { display: none; }
+#osc-root .osc-ap-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-family: var(--f-px); font-size: var(--fs-2); }
+#osc-root .osc-ap-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#osc-root .osc-ap-tag { color: var(--sem-danger); white-space: nowrap; }
+#osc-root .osc-ap-tag.is-crit { color: var(--sem-warn); }
+#osc-root .osc-ap-tag.is-fumble { color: var(--sem-dim); }
+#osc-root .osc-ap-rows { display: flex; flex-direction: column; gap: 6px; }
+#osc-root .osc-ap-row { display: flex; align-items: center; gap: 12px; font-size: var(--fs-1); }
+#osc-root .osc-ap-name { flex: 1; font-family: var(--f-px); font-size: var(--fs-1); }
+#osc-root .osc-ap-row .is-hit { color: var(--sem-danger); }
+#osc-root .osc-ap-row .is-miss { color: var(--sem-dim); }
+#osc-root .osc-ap-row .osc-sb { width: auto; }
+#osc-root .osc-ap-done { font-family: var(--f-px); color: var(--sem-discovery); }
+#osc-root .osc-ap-foot { display: flex; gap: var(--sp); justify-content: flex-end; }
+#osc-root .osc-ap-foot .osc-sb { width: auto; font-size: var(--fs-1); }
+
+/* ---------------------------------------------------------------- combate dentro das zonas */
+/* faixa antiga do palco: vazia desde a casca (rodada vai para a zona 1, botões para a zona 3) */
+#osc-stage .osc-strip { display: none; }
+/* inimigos no alto, ao centro, logo abaixo da faixa de modo */
+#osc-stage .osc-banner { left: 50%; translate: -50% 0; top: 90px; align-items: center; }
+/* encerrar turno: dourado em todo lugar */
+#osc-stage .osc-card-endbtn { border-color: var(--sem-warn) !important; color: var(--sem-warn) !important; }
+/* comando aberto: a coisa mais inclinada da tela, com separação RGB só nele */
+#osc-root:not([data-theme="classic"]) #osc-stage .osc-cmd.is-open span { transform: skewX(var(--skew-hot)); }
+
+/* transmissão e jogador: nada de ferramenta do mestre */
+#osc-root[data-stream="1"] .osc-z3, #osc-root[data-stream="1"] .osc-z1-tabs, #osc-root[data-stream="1"] .osc-ap { display: none !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  #osc-root .osc-sb, #osc-root .osc-tab { transition: none; }
+}
+
+/* botões antigos (.osc-xb) dentro das zonas seguem a mesma regra da casca */
+#osc-root :is(.osc-z2, .osc-z4) .osc-xb {
+  font-size: var(--fs-1); min-height: 0; padding: 4px 12px; border: 2px solid var(--edge, #22f0ff); background: rgba(7, 4, 14, .85);
+  transform: skewX(var(--skew-act)); clip-path: var(--frame-clip); box-shadow: none; transition: background var(--t-color), color var(--t-color);
+}
+#osc-root :is(.osc-z2, .osc-z4) .osc-xb:hover { background: color-mix(in srgb, var(--accent) 22%, rgba(7, 4, 14, .85)); box-shadow: none; }
+#osc-root :is(.osc-z2, .osc-z4) .osc-xb.hot { border-width: 3px; border-color: var(--accent); color: var(--accent); background: rgba(7, 4, 14, .85); box-shadow: none; }
+#osc-root :is(.osc-z2, .osc-z4) .osc-xb.hot:hover { background: var(--accent); color: #07040e; }
+#osc-root :is(.osc-z2, .osc-z4) .osc-xb.on { background: var(--accent); border-color: var(--accent); color: #07040e; box-shadow: none; }
+#osc-root :is(.osc-z2, .osc-z4) .osc-xb.sm { font-size: var(--fs-1); padding: 2px 10px; }

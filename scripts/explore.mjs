@@ -10,6 +10,7 @@
  *   com os poderes dos heróis aplicados. Hexágono com conteúdo: zoom, card e a cena abre sozinha.
  * Quem escreve em documentos é sempre o cliente do mestre; os outros só pedem pelo socket.
  */
+import { Shell } from './features/shell/shell.mjs';
 import { MODULE_ID, esc, setting, isStreamUser } from './util.mjs';
 import { TERRAINS, DEFAULT_TERRAIN, DICE, THREAT, partyHeroes, travelMods, finalDie, hazardDamage } from './explore-travel.mjs';
 import { ideaTable, HAZARD_RULE, DISCOVERY_RULE } from './explore-tables.mjs';
@@ -69,6 +70,7 @@ export const Explore = {
   },
 
   init(stageRoot) {
+    this._registerShell();
     this.root = document.createElement('div');
     this.root.className = 'osc-exp';
     this.root.hidden = true;
@@ -1371,6 +1373,7 @@ export const Explore = {
   },
   refresh(redraw = false) {
     if (!this.root) return;
+    Shell.refresh();
     if (redraw) this._redrawLayer();
     const ret = setting('exploreReturn') ?? {};
     const map = this.isMap();
@@ -1378,6 +1381,7 @@ export const Explore = {
     const showBack = game.user.isGM && !map && ret.scene && !combat;
     if (!map && !showBack) {
       this.root.hidden = true;
+      Shell.center('explore', null, false);
       return;
     }
     this.root.hidden = false;
@@ -1387,10 +1391,12 @@ export const Explore = {
     this.root.style.setProperty('--xl', `${sc ? sc.right + 12 : 80}px`);
     if (!map) {
       this.root.innerHTML = `<div class="osc-exp-back"><button class="osc-xb hot" data-x="back">⟲ VOLTAR AO MAPA</button></div>`;
+      Shell.center('explore', null, false);
       return;
     }
     if (combat) {
       this.root.hidden = true;
+      Shell.center('explore', null, false);
       return;
     }
     const st = this.state();
@@ -1484,37 +1490,71 @@ export const Explore = {
         </div>`
       : '';
 
-    this.root.innerHTML = `
-      <div class="osc-xtime"><span class="osc-xsun">${sun}</span><span class="osc-xday">DIA ${clk.day} · ${clk.label}</span><span class="osc-xpips">${pips}</span></div>
-      <div class="osc-xleft">
-        <div class="osc-xpn">
-          <div class="osc-xk">REGIÃO</div>
-          <div class="osc-xtitle">${esc(canvas.scene.navName || canvas.scene.name)}</div>
-          <div class="osc-xband"></div>
-          <div class="osc-xk dim">HEXÁGONO ATUAL</div>
-          <div class="osc-xterr">${terr ? `${esc(terr.label).toUpperCase()} · ${THREAT[base] ?? ''} d${base}` : 'SEM GRUPO NO MAPA'}</div>
-        </div>
-        ${editor || `<div class="osc-xpn">
-          <div class="osc-xk">DIÁRIO</div>
-          <div class="osc-xlog">${log}</div>
-        </div>`}
-      </div>
-      <div class="osc-xright">
-        <div class="osc-xpn">
-          <div class="osc-xk">TESTE DE VIAGEM · ${nextTest}</div>
-          <div class="osc-xdie">${fin !== base ? `<s>d${base}</s> → ` : ''}<b>d${fin}</b></div>
-          <div class="osc-xmods">${modsHtml || '<div class="dim">nenhum poder de viagem no grupo</div>'}</div>
-        </div>
-        ${gm ? `<div class="osc-xgm">
-          <button class="osc-xb ${this.editor ? 'on' : ''}" data-x="editor">✎ EDITOR</button>
-          <button class="osc-xb ${st.locked ? 'on' : ''}" data-x="lock">${st.locked ? 'DESTRAVAR' : 'TRAVAR MAPA'}</button>
-          <button class="osc-xb" data-x="roll">ROLAR VIAGEM</button>
-          <button class="osc-xb" data-x="period">AVANÇAR PERÍODO</button>
-          <button class="osc-xb" data-x="rest">DESCANSO → MANHÃ</button>
-          <button class="osc-xb" data-x="interlude">☾ INTERLÚDIO</button>
-        </div>` : ''}
-      </div>
-      ${this.editor ? '' : voteLine}
-      ${ev}`;
+    // 18/12 (reconstrução): dia e período na faixa de modo (zona 1), botões do mestre na barra (zona 3),
+    // região + teste de Viagem + diário num painel só (zona 2, só o mestre), voto no aviso (zona 5),
+    // card de evento na janela central (zona 4, com fila). Jogador vê o mapa, o voto e a janela.
+    void pips;
+    void sun;
+    void clk;
+    const ctx = gm && !this.asPlayer
+      ? `<div class="osc-z2">
+          <div class="osc-xpn">
+            <div class="osc-xk">HEXÁGONO ATUAL</div>
+            <div class="osc-xterr">${terr ? `${esc(terr.label).toUpperCase()} · ${THREAT[base] ?? ''}` : 'SEM GRUPO NO MAPA'}</div>
+            <div class="osc-xk">TESTE DE VIAGEM · ${nextTest}</div>
+            <div class="osc-xdie">${fin !== base ? `<s>d${base}</s> → ` : ''}<b>d${fin}</b></div>
+            <div class="osc-xmods">${modsHtml || '<div class="dim">nenhum poder de viagem no grupo</div>'}</div>
+          </div>
+          ${editor || `<details class="osc-xpn osc-xlogbox"${this._logOpen ? ' open' : ''}>
+            <summary class="osc-xk">DIÁRIO</summary>
+            <div class="osc-xlog">${log}</div>
+          </details>`}
+        </div>`
+      : '';
+    this.root.innerHTML = `${ctx}
+      ${this.editor ? '' : voteLine.replace('class="osc-xvote', 'class="osc-z5 osc-xvote')}
+      ${ev.replace('class="osc-xev', 'class="osc-z4 osc-xev')}`;
+    const box = this.root.querySelector('.osc-xlogbox');
+    box?.addEventListener('toggle', () => (this._logOpen = box.open));
+    Shell.center('explore', this.root.querySelector('.osc-z4'), !!ev);
+  },
+
+  /** 18/12: a exploração e a masmorra na casca (faixa de modo e barra do mestre). */
+  _registerShell() {
+    const on = () => setting('exploreOn') !== false && this.isMap() && !(game.combat?.started && game.combat?.scene?.id === canvas?.scene?.id);
+    Shell.register('explore', {
+      priority: 10,
+      active: () => on() && !this.state().dg,
+      strip: () => {
+        const clk = this.clock();
+        return { label: `EXPLORAÇÃO · ${(canvas.scene.navName || canvas.scene.name || '').toUpperCase()}`, right: `${clk.per <= 1 ? '☀' : '☾'} DIA ${clk.day} · ${clk.label}` };
+      },
+      gm: () => {
+        const st = this.state();
+        return {
+          title: 'EXPLORAÇÃO',
+          items: [
+            { x: 'roll', label: 'ROLAR VIAGEM', main: true },
+            { x: 'period', label: 'AVANÇAR PERÍODO' },
+            { x: 'rest', label: 'DESCANSO → MANHÃ' },
+            { x: 'editor', label: this.editor ? '✎ EDITOR ✓' : '✎ EDITOR', on: this.editor },
+            { x: 'lock', label: st.locked ? 'DESTRAVAR MAPA' : 'TRAVAR MAPA', on: st.locked },
+            { x: 'asplayer', label: this.asPlayer ? 'VER COMO MESTRE' : 'VER COMO JOGADOR', on: this.asPlayer },
+          ],
+        };
+      },
+      onClick: (ev) => this._onClick(ev),
+    });
+    Shell.register('dungeon', {
+      priority: 20,
+      active: () => on() && !!this.state().dg,
+      strip: () => {
+        const dg = this.state().dg;
+        const n = dg?.rooms?.length ?? 0;
+        return { label: `MASMORRA · ${(dg?.name ?? '').toUpperCase()}${n ? ` · SALA ${Math.min(n, (dg.cur ?? 0) + 1)} DE ${n}` : ''}`, right: 'O DIA NÃO PASSA' };
+      },
+      gm: () => ({ title: 'MASMORRA', items: [{ x: 'lock', label: this.state().locked ? 'DESTRAVAR MAPA' : 'TRAVAR MAPA', on: this.state().locked }] }),
+      onClick: (ev) => this._onClick(ev),
+    });
   },
 };
