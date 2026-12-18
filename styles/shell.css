@@ -22,11 +22,12 @@
   font-family: var(--f-px); font-size: var(--fs-2); line-height: 1.05; letter-spacing: 1px; white-space: normal;
   color: var(--sem-ink); background: rgba(7, 4, 14, .85);
   border: 2px solid var(--edge, #22f0ff); border-radius: 0; padding: 6px 14px; margin: 0;
+  min-height: var(--tap-min);
   clip-path: var(--frame-clip); transform: skewX(var(--skew-act));
   transition: background var(--t-color), color var(--t-color);
 }
 #osc-root .osc-sb:hover { background: color-mix(in srgb, var(--accent) 22%, rgba(7, 4, 14, .85)); }
-#osc-root .osc-sb:focus-visible { outline: 3px solid var(--sem-warn); outline-offset: 2px; }
+#osc-root .osc-sb:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 /* principal: borda grossa e texto na cor; sólido só ao passar o mouse */
 #osc-root .osc-sb.is-main { border-width: 3px; border-color: var(--accent); color: var(--accent); }
 #osc-root .osc-sb.is-main:hover { background: var(--accent); color: #07040e; }
@@ -49,9 +50,10 @@
 #osc-root .osc-z1-tabs { display: flex; gap: 6px; }
 #osc-root .osc-tab {
   font-family: var(--f-px); font-size: var(--fs-1); letter-spacing: 1px; color: var(--sem-ink); cursor: pointer;
-  padding: 2px 12px; background: rgba(7, 4, 14, .85); border: 2px solid var(--edge, #22f0ff); border-radius: 0;
+  padding: 2px 12px; min-height: var(--tap-min); background: rgba(7, 4, 14, .85); border: 2px solid var(--edge, #22f0ff); border-radius: 0;
   clip-path: var(--frame-clip); transform: skewX(var(--skew-act)); transition: background var(--t-color);
 }
+#osc-root .osc-tab:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 #osc-root .osc-tab:hover { background: color-mix(in srgb, var(--accent) 22%, rgba(7, 4, 14, .85)); }
 #osc-root .osc-tab.is-on { background: var(--accent); border-color: var(--accent); color: #07040e; }
 #osc-root .osc-tab.is-state { cursor: default; border-style: dashed; color: var(--sem-dim); }
@@ -176,7 +178,7 @@
 
 /* botões antigos (.osc-xb) dentro das zonas seguem a mesma regra da casca */
 #osc-root :is(.osc-z2, .osc-z4) .osc-xb {
-  font-size: var(--fs-1); min-height: 0; padding: 4px 12px; border: 2px solid var(--edge, #22f0ff); background: rgba(7, 4, 14, .85);
+  font-size: var(--fs-1); min-height: var(--tap-min); padding: 4px 12px; border: 2px solid var(--edge, #22f0ff); background: rgba(7, 4, 14, .85);
   transform: skewX(var(--skew-act)); clip-path: var(--frame-clip); box-shadow: none; transition: background var(--t-color), color var(--t-color);
 }
 #osc-root :is(.osc-z2, .osc-z4) .osc-xb:hover { background: color-mix(in srgb, var(--accent) 22%, rgba(7, 4, 14, .85)); box-shadow: none; }
@@ -184,3 +186,13 @@
 #osc-root :is(.osc-z2, .osc-z4) .osc-xb.hot:hover { background: var(--accent); color: #07040e; }
 #osc-root :is(.osc-z2, .osc-z4) .osc-xb.on { background: var(--accent); border-color: var(--accent); color: #07040e; box-shadow: none; }
 #osc-root :is(.osc-z2, .osc-z4) .osc-xb.sm { font-size: var(--fs-1); padding: 2px 10px; }
+
+/* Coesão: estados universais de controles da casca. */
+#osc-root .osc-sb:disabled, #osc-root .osc-sb[aria-disabled="true"],
+#osc-root .osc-tab:disabled, #osc-root .osc-tab[aria-disabled="true"] {
+  opacity: .48; cursor: not-allowed; box-shadow: none; pointer-events: none;
+}
+#osc-root .osc-z3-fold:focus-visible, #osc-root .osc-z3-slot .osc-grow:focus-visible,
+#osc-root :is(.osc-z2, .osc-z4) .osc-xb:focus-visible {
+  outline: var(--focus-ring); outline-offset: 2px;
+}
