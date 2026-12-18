@@ -1,4 +1,4 @@
-# Otherside — Combate JRPG (Fabula Ultima) · v0.25.0
+# Otherside — Combate JRPG (Fabula Ultima) · v0.26.0
 
 Módulo novo, escrito do zero a partir do mockup "Otherside — conceito de combate".
 Foundry VTT v14 + sistema Fabula Ultima (projectfu) 5.x.
@@ -88,3 +88,4 @@ Tema, cut-ins (todos / só grandes / só heróis / desligados), cut-in grande do
 - 0.23.7: perigo ou descoberta sem conteúdo ligado mostra ao mestre uma sugestão das tabelas d20 de Viagem (resumos nossos do Guia do Mestre p.24-27), com dano por nível, OUTRA, ESCOLHER DA LISTA e MOSTRAR AOS JOGADORES.
 - 0.24.0: gerador de encontros (criaturas do compêndio da Azure por terreno, dia e noite, nível escalado pelo grupo, cena de batalha de dia e de noite) e perigos e descobertas automáticos (teste de grupo, dano com afinidade, condição, PI, zenit, tabela). Regras em docs/ENCONTROS.md.
 - 0.25.0: assentamentos de nível 0 a 5 (card ao chegar, estalagem, hospitalidade, barraca mágica, recarga de PI) e gerador de personagens com segredo só do mestre, retrato de uma pasta e fichas arrastadas à mão. Regras em docs/ASSENTAMENTOS.md.
+- 0.26.0: masmorras por cenas ou interlúdio: salas reveladas uma a uma a partir de modelos por terreno, relógios de perigo de 4, 6 e 8, combate, armadilha e tesouro na própria sala, coração com foco, sair volta ao mesmo hexágono. Regras em docs/MASMORRAS.md.

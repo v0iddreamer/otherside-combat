@@ -19,6 +19,8 @@ import { TravelEvents } from './features/travel-events/travel-events.mjs';
 import { quiet } from './core/log.mjs';
 import { Settlements, levelOf } from './features/settlements/settlement.mjs';
 import { NpcGen, NPC_COUNT } from './features/npcs/npc-gen.mjs';
+import { Dungeons } from './features/dungeons/dungeon.mjs';
+import { heroLevel } from './fu.mjs';
 
 const FLAG = 'explore';
 const HOUR = 3600;
@@ -74,7 +76,8 @@ export const Explore = {
     this.root.addEventListener('click', (ev) => this._onClick(ev));
     // 0.24.0: campos do card de perigo/descoberta guardados ao mudar (o card é redesenhado com frequência)
     this.root.addEventListener('change', (ev) => {
-      if (ev.target?.dataset?.te && this.event?.te) TravelEvents.read(this.root, this.event.te);
+      if (ev.target?.dataset?.te && this._te()) TravelEvents.read(this.root, this._te());
+      if (ev.target?.dataset?.dg === 'gm') this._dgNote(ev.target.value);
     });
     // 0.25.0: ficha arrastada para a lista de personagens do card
     this.root.addEventListener('dragover', (ev) => {
@@ -89,7 +92,7 @@ export const Explore = {
     });
     // resultado do teste em grupo do FU, para o card do perigo
     Hooks.on('createChatMessage', (msg) => {
-      if (game.user.isGM && this.event?.te && TravelEvents.onMessage(this.event.te, msg)) this.refresh();
+      if (game.user.isGM && this._te() && TravelEvents.onMessage(this._te(), msg)) this.refresh();
     });
 
     for (const hook of ['getSceneContextOptions', 'getSceneDirectoryEntryContext', 'getSceneNavigationContext']) {
@@ -167,6 +170,7 @@ export const Explore = {
       carto: !!s.carto,
       locked: !!s.locked,
       log: Array.isArray(s.log) ? s.log : [],
+      dg: s.dg ?? null, // 0.26.0: masmorra em andamento (parte pública)
     };
   },
   // 0.23.4: gravação em fila e por chave. Antes a flag inteira era apagada e regravada; um traço de pincel
@@ -676,7 +680,7 @@ export const Explore = {
   _clickHex(k) {
     const here = this.partyHex();
     const st = this.state();
-    if (!here || st.locked || this.event) return;
+    if (!here || st.locked || this.event || st.dg) return;
     if (!this.neighbors(here).includes(k)) return;
     if (game.user.isGM) return this.step(k); // mestre desempata / força
     if (isStreamUser()) return;
@@ -804,7 +808,7 @@ export const Explore = {
     // 0.25.0: assentamento e NPC não abrem a cena sozinhos (o card é o lugar)
     const place = ct?.type === 'assentamento' || ct?.type === 'npc';
     if (place && game.user.isGM) ct = await this._ensureNpcs(k, ct);
-    const ev = { t: 'xevent', s: canvas.scene.id, k, kind, title, top, sub, auto: canOpen && !place ? Date.now() + AUTO_OPEN : 0, grimoire: roll?.grimoire ?? [], pub: place ? this._pub(ct) : null };
+    const ev = { t: 'xevent', s: canvas.scene.id, k, kind, title, top, sub, auto: canOpen && !place && ct?.type !== 'masmorra' ? Date.now() + AUTO_OPEN : 0, grimoire: roll?.grimoire ?? [], pub: place ? this._pub(ct) : null };
     // 0.23.7: sem conteúdo ligado, o mestre recebe uma sugestão das tabelas de perigo/descoberta (só ele vê)
     const idea = !ct && (kind === 'perigo' || kind === 'descoberta') ? await this._rollIdea(kind) : null;
     // 0.24.0: perigo e descoberta sem conteúdo ganham as ações do mestre (teste em grupo, dano, recompensa)
@@ -816,6 +820,141 @@ export const Explore = {
     if (genFight && game.user.isGM) await this._buildEnc();
     clearTimeout(this._autoTimer);
     if (ev.auto) this._autoTimer = setTimeout(() => this.openScene(), AUTO_OPEN);
+  },
+
+  /* ------------------------------------------------------------ 0.26.0: masmorra por cenas */
+  dgx: null, // só no mestre: { room, enc, te } da sala atual
+  _te() {
+    return this.event?.te ?? (this.state().dg ? this.dgx?.te : null) ?? null;
+  },
+  _dgCt() {
+    const p = this.state().dg;
+    const ct = p ? this.content(p.k) : null;
+    return ct?.dg ? { k: p.k, ct, dg: ct.dg } : null;
+  },
+  async _dgSave(k, ct, dg) {
+    const out = { ...ct, dg };
+    await this.setContent(k, out);
+    await this.save({ dg: Dungeons.pub(dg, k, ct.name) });
+    this.refresh();
+  },
+  async enterDungeon(style) {
+    const e = this.event;
+    if (!game.user.isGM || !e?.ct) return;
+    const { k, ct } = e;
+    const dg = ct.dg && !Dungeons.cleared(ct.dg) ? ct.dg : Dungeons.generate(Dungeons.themeFor(this.terrainOf(k)), style);
+    this.closeEvent();
+    this.dgx = null;
+    await this._log(`Entrou na masmorra: ${ct.name}`);
+    await this._dgSave(k, { ...ct, once: false }, dg);
+  },
+  _dgRoomExtra(dg) {
+    const r = dg.rooms[dg.cur];
+    if (!r) return '';
+    const heroes = this.heroes();
+    if (this.dgx?.room !== r.id) {
+      const kind = r.kind === 'armadilha' || r.kind === 'obstaculo' ? 'perigo' : r.kind === 'tesouro' ? 'descoberta' : null;
+      this.dgx = { room: r.id, enc: null, te: kind ? TravelEvents.fresh(kind, heroes) : null };
+      if (kind === 'descoberta') TravelEvents.tables().then((t) => (this._teTables = t));
+    }
+    let out = '';
+    if (this.dgx.te) out += TravelEvents.html(this.dgx.te, heroes, this._teTables ?? []);
+    if (r.kind === 'combate' || (r.kind === 'foco' && dg.focus.kind === 'antagonista')) {
+      out += this.dgx.enc ? Encounters.html(this.dgx.enc, 'Masmorra') : '<div class="osc-xev-btns"><button class="osc-xb" data-x="enc-new">GERAR COMBATE DA MASMORRA</button></div>';
+    }
+    return out;
+  },
+  async _dgEnc(opts = {}) {
+    const prev = this.dgx.enc;
+    const d = this._dgCt();
+    const r = d?.dg.rooms[d.dg.cur];
+    // coração com antagonista: um degrau acima
+    const diff = opts.diff ?? prev?.diff ?? (r?.kind === 'foco' ? 'hard' : diffForDie(this.dieOf(d?.k)));
+    const enc = await Encounters.build({ place: opts.place ?? prev?.place ?? DUNGEON, night: this.clock().per >= 2, diff, heroes: this.heroes() });
+    this.dgx = { ...this.dgx, enc };
+    this.refresh();
+  },
+  async _dgFight() {
+    const d = this._dgCt();
+    const enc = this.dgx.enc;
+    const actors = await Encounters.materialize(enc);
+    if (!actors.length) return ui.notifications.warn('Otherside: não consegui criar as criaturas do encontro.');
+    const rooms = d.dg.rooms.map((x, i) => (i === d.dg.cur ? { ...x, done: true } : x));
+    await this._dgSave(d.k, d.ct, { ...d.dg, rooms });
+    await game.settings.set(MODULE_ID, 'exploreReturn', { scene: canvas.scene.id, k: d.k });
+    await this._log(`Combate na masmorra: ${[...new Set(enc.entries.map((x) => x.name))].join(', ')}`);
+    this.dgx = { ...this.dgx, enc: null };
+    return this._startCombat({ type: 'combate', name: 'Masmorra', actors, place: enc.place, night: enc.night }, null, d.k);
+  },
+  async _dgNote(v) {
+    const d = this._dgCt();
+    if (!d || !game.user.isGM) return;
+    const rooms = d.dg.rooms.map((x, i) => (i === d.dg.cur ? { ...x, gm: String(v) } : x));
+    await this.setContent(d.k, { ...d.ct, dg: { ...d.dg, rooms } });
+  },
+  async _dgAction(a, b = null) {
+    const d = this._dgCt();
+    if (!d) return;
+    const { k, ct } = d;
+    let dg = foundry.utils.deepClone(d.dg);
+    const v = Number(b?.dataset?.v);
+    const fillAll = (n) => {
+      for (const c of dg.clocks) c.filled = Math.max(0, Math.min(c.size, c.filled + n));
+    };
+    const full = dg.clocks.filter((c) => c.filled >= c.size).map((c) => c.id);
+    if (a === 'dg-next' && dg.rooms[dg.cur + 1]) {
+      dg.rooms[dg.cur].done = true;
+      dg.cur += 1;
+      dg.rooms[dg.cur].revealed = true;
+      if (dg.rooms[dg.cur].kind === 'foco') dg.focus.revealed = true;
+      await this._log(`Masmorra: ${dg.rooms[dg.cur].title}`);
+    } else if (a === 'dg-prev' && dg.cur > 0) dg.cur -= 1;
+    else if (a === 'dg-done') dg.rooms[dg.cur].done = !dg.rooms[dg.cur].done;
+    else if (a === 'dg-clk' && dg.clocks[v]) {
+      const c = dg.clocks[v];
+      c.filled = Math.max(0, Math.min(c.size, c.filled + Number(b.dataset.d)));
+    } else if (a === 'dg-addclk') {
+      const name = await foundry.applications.api.DialogV2.prompt({
+        window: { title: `Novo relógio de perigo (${v} seções)` },
+        content: '<input name="n" placeholder="ex.: monstros errantes" autofocus>',
+        ok: { callback: (_e, btn) => btn.form.elements.n.value },
+        rejectClose: false,
+      });
+      if (!name) return;
+      dg.clocks.push({ id: foundry.utils.randomID(8), name: String(name), size: v || 6, filled: 0 });
+    } else if (a === 'dg-search') {
+      const heroes = this.heroes();
+      TravelEvents.groupCheck(this.dgx?.te ?? TravelEvents.fresh('perigo', heroes), heroes[0]);
+      ui.notifications.info('Otherside: vasculhar gasta tempo e faz barulho. Se fizer sentido, encha um relógio (+1).');
+      return;
+    } else if (a === 'dg-rest') {
+      fillAll(1);
+      await ChatMessage.create({ speaker: { alias: 'Masmorra' }, content: '<div class="osc-exp-chat"><b>DESCANSO NA MASMORRA</b><p>Todos os relógios de perigo enchem 1 seção (LB p.111). O descanso só vale com barraca mágica ou lugar seguro (LB p.90).</p></div>' });
+    } else if (a === 'dg-regen') {
+      const ok = await foundry.applications.api.DialogV2.confirm({ window: { title: 'Outra masmorra' }, content: '<p>Sortear outra masmorra do mesmo tema? O progresso desta se perde.</p>', rejectClose: false });
+      if (!ok) return;
+      dg = Dungeons.generate(dg.theme, dg.style);
+      this.dgx = null;
+    } else if (a === 'dg-exit') {
+      const cleared = Dungeons.cleared(dg);
+      await this.setContent(k, { ...ct, dg: cleared ? null : dg, done: cleared });
+      await this.save({ dg: null });
+      this.dgx = null;
+      await this._log(cleared ? `Masmorra concluída: ${ct.name}` : `Saiu da masmorra: ${ct.name}`);
+      const t = this.partyToken();
+      if (t) this._emitPan(t.center, 1);
+      return this.refresh(true);
+    }
+    const nowFull = dg.clocks.filter((c) => c.filled >= c.size && !full.includes(c.id));
+    for (const c of nowFull) {
+      await ChatMessage.create({ speaker: { alias: 'Masmorra' }, content: `<div class="osc-exp-chat"><b>RELÓGIO CHEIO: ${esc(c.name)}</b><p>A ameaça acontece por completo agora.</p></div>` });
+    }
+    return this._dgSave(k, ct, dg);
+  },
+  _dgReward() {
+    const heroes = this.heroes();
+    const level = Math.max(1, ...heroes.map((h) => heroLevel(h)));
+    return `<div class="osc-xte-k">Recompensas (LB p.264, nível ${level}, ${heroes.length} PJ): use a tabela do tesouro; o coração costuma guardar o maior prêmio.</div>`;
   },
 
   /* ------------------------------------------------------------ 0.25.0: lugar e personagens */
@@ -934,7 +1073,7 @@ export const Explore = {
     this.refresh();
   },
   async _teAction(a, b) {
-    const te = TravelEvents.read(this.root, this.event.te);
+    const te = TravelEvents.read(this.root, this._te());
     const heroes = this.heroes();
     if (a === 'te-who') {
       te.off = te.off.includes(b.dataset.v) ? te.off.filter((x) => x !== b.dataset.v) : [...te.off, b.dataset.v];
@@ -949,6 +1088,7 @@ export const Explore = {
     else if (a === 'te-ip') await TravelEvents.ip(te, heroes);
     else if (a === 'te-zenit') await TravelEvents.zenit(te, this.partyToken()?.actor, heroes);
     else if (a === 'te-table') await TravelEvents.table(te);
+    else if (a === 'te-rest' && this.state().dg) return this._dgAction('dg-rest');
     else if (a === 'te-rest') {
       await this.rest();
       this.closeEvent();
@@ -959,6 +1099,7 @@ export const Explore = {
     return { ...Object.fromEntries(Object.entries(TERRAINS).map(([k, t]) => [k, t.label])), [DUNGEON]: 'Masmorra' };
   },
   async _buildEnc(opts = {}) {
+    if (!this.event && this.state().dg && this.dgx) return this._dgEnc(opts);
     const e = this.event;
     if (!e || !game.user.isGM) return;
     const prev = e.enc;
@@ -971,6 +1112,7 @@ export const Explore = {
     this.refresh();
   },
   async _fightEnc() {
+    if (!this.event && this.state().dg && this.dgx?.enc) return this._dgFight();
     const e = this.event;
     const enc = e?.enc;
     if (!enc?.entries?.length || !game.user.isGM) return;
@@ -1197,7 +1339,9 @@ export const Explore = {
     if (a === 'enc-diff' && gm) return this._buildEnc({ diff: b.dataset.v });
     if (a === 'enc-place' && gm) return this._buildEnc({ place: this.event?.enc?.place === DUNGEON ? this.terrainOf(this.event.k) : DUNGEON });
     if (a === 'enc-go' && gm) return this._fightEnc();
-    if (a.startsWith('te-') && gm && this.event?.te) return this._teAction(a, b);
+    if (a.startsWith('te-') && gm && this._te()) return this._teAction(a, b);
+    if (a === 'dg-enter' && gm) return this.enterDungeon(b.dataset.v);
+    if (a.startsWith('dg-') && gm) return this._dgAction(a, b);
     if ((a.startsWith('set-') || a.startsWith('npc-')) && gm && this.event?.ct) return this._placeAction(a, b);
     if (a === 'pools' && gm) return Encounters.poolDialog(this.brush in TERRAINS ? this.brush : DEFAULT_TERRAIN, this._places());
     if (a === 'idea-show' && gm) return this._showIdea();
@@ -1266,7 +1410,9 @@ export const Explore = {
     const log = st.log.slice(-4).reverse().map((l) => `<div><span>D${l.d} ${PERIODS[l.p]?.slice(0, 5) ?? ''}</span> ${esc(l.txt)}</div>`).join('') || '<div class="dim">nada ainda</div>';
     const voters = this._voters().length;
     const cd = this.countdown ? Math.max(0, Math.ceil((this.countdown.at - Date.now()) / 1000)) : 0;
-    const voteLine = st.locked
+    const voteLine = st.dg
+      ? '<div class="osc-xvote lock">DENTRO DA MASMORRA · A VIAGEM ESPERA</div>'
+      : st.locked
       ? '<div class="osc-xvote lock">MAPA TRAVADO PELO MESTRE</div>'
       : this.countdown
         ? `<div class="osc-xvote go">MAIORIA · ANDA EM <span data-cd="vote">${cd}</span> s</div>`
@@ -1290,6 +1436,7 @@ export const Explore = {
           ${this.event.roll?.cartoOk ? '<button class="osc-xb" data-x="carto">CARTOGRAFIA: ROLAR DE NOVO</button>' : ''}
           <button class="osc-xb" data-x="close">FECHAR</button></div>` : ''}
         ${gm && this.event.ct?.note ? `<div class="osc-xev-note">${esc(this.event.ct.note)}</div>` : ''}
+        ${gm && this.event.ct?.type === 'masmorra' ? `<div class="osc-xev-btns">${this.event.ct.dg && !Dungeons.cleared(this.event.ct.dg) ? '<button class="osc-xb hot" data-x="dg-enter" data-v="cenas">CONTINUAR A MASMORRA</button>' : '<button class="osc-xb hot" data-x="dg-enter" data-v="cenas">ENTRAR · POR CENAS</button><button class="osc-xb" data-x="dg-enter" data-v="interludio">ENTRAR · INTERLÚDIO</button>'}</div>` : ''}
         ${gm && this.event.ct?.type === 'assentamento' ? Settlements.gmHtml(this.event.ct, this.partyToken()?.actor, this.heroes()) : ''}
         ${gm && (this.event.ct?.type === 'assentamento' || this.event.ct?.type === 'npc') ? NpcGen.gmHtml(this.event.ct.npcs) : ''}
         ${!gm && e.pub ? `${Settlements.pubHtml(e.pub.set)}${NpcGen.pubHtml(e.pub.npcs)}` : ''}
@@ -1298,6 +1445,12 @@ export const Explore = {
         ${gm && this.event.enc ? Encounters.html(this.event.enc, TERRAINS[this.event.enc.place]?.label ?? 'Masmorra') : ''}
         ${gm && !this.event.enc && (e.kind === 'perigo' || e.kind === 'combate') && !this.event.canOpen ? '<div class="osc-xev-btns"><button class="osc-xb" data-x="enc-new">GERAR COMBATE</button></div>' : ''}
       </div>`;
+    }
+    // 0.26.0: masmorra em andamento ocupa o lugar do card (quando não há outro card aberto)
+    if (!ev && st.dg) {
+      const d = gm ? this._dgCt() : null;
+      ev = d ? Dungeons.gmHtml(d.dg, d.ct.name, this._dgRoomExtra(d.dg), d.dg.rooms[d.dg.cur]?.kind === 'tesouro' || d.dg.rooms[d.dg.cur]?.kind === 'foco' ? this._dgReward() : '') : Dungeons.pubHtml(st.dg);
+      ev = `<div class="osc-xev osc-xev-dg">${ev}</div>`;
     }
     if ((this.event?.auto || this.countdown) && !this._ticking) {
       this._ticking = true;
