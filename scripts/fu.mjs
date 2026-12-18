@@ -675,3 +675,57 @@ export async function addExp(actor, n) {
   await actor.update({ 'system.resources.exp.value': v + n });
   return v + n;
 }
+
+/* ------------------------------------------------------------------ ações de alvo do chat (18/12) */
+// O FU desenha, em cada mensagem de teste, um botão por alvo (aplicar dano, recurso, efeito). O Otherside
+// não refaz essa regra: o painel de resultado só aperta o mesmo botão que está no chat. Fonte conferida:
+// projectfu 5.0 templates/chat/partials/chat-actions.hbs (a[data-action][data-id=<uuid do alvo>]) e
+// module/pipelines/damage-pipeline.mjs (ouvinte em renderChatMessageHTML).
+export const CHAT_TARGET_ACTIONS = { applyDamage: 'APLICAR DANO', updateResource: 'APLICAR', applyEffect: 'APLICAR EFEITO' };
+
+/** Elementos de chat (log e avisos) já desenhados para esta mensagem. */
+function chatNodes(msgId) {
+  return [...document.querySelectorAll(`[data-message-id="${CSS.escape(String(msgId))}"]`)].filter((n) => n.isConnected);
+}
+
+/**
+ * Ações de alvo de uma mensagem já desenhada: [{ action, uuid, label, name, result }].
+ * Lê o HTML do próprio FU (a mensagem pode ainda não estar no log: devolve []).
+ */
+export function chatTargetActions(msgId) {
+  const out = [];
+  const seen = new Set();
+  for (const node of chatNodes(msgId)) {
+    for (const a of node.querySelectorAll('a[data-action][data-id]')) {
+      const action = a.dataset.action;
+      if (!CHAT_TARGET_ACTIONS[action]) continue;
+      const key = `${action}|${a.dataset.id}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const row = a.closest('.flexrow');
+      const tgt = row?.querySelector?.('.target');
+      const doc = fromUuidSync(a.dataset.id);
+      const actor = doc?.actor ?? doc;
+      out.push({
+        action,
+        uuid: a.dataset.id,
+        label: CHAT_TARGET_ACTIONS[action],
+        tip: a.dataset.tooltip ?? '',
+        name: actor?.name ?? tgt?.textContent?.trim()?.split('\n')[0] ?? '?',
+        result: tgt?.classList.contains('hit') ? 'hit' : tgt?.classList.contains('miss') ? 'miss' : null,
+      });
+    }
+  }
+  return out;
+}
+
+/** Aperta o botão do FU no chat. Shift = ignorar resistências (mesma regra do FU). */
+export function runChatTargetAction(msgId, action, uuid, { shift = false } = {}) {
+  for (const node of chatNodes(msgId)) {
+    const a = node.querySelector(`a[data-action="${CSS.escape(action)}"][data-id="${CSS.escape(uuid)}"]`);
+    if (!a) continue;
+    a.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, shiftKey: shift }));
+    return true;
+  }
+  return false;
+}

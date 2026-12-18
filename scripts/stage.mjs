@@ -17,6 +17,8 @@ import { applyPersonal, pset, openPersonalize } from './personal.mjs';
 import { recordHp } from './battle-stats.mjs';
 import { Bus } from './core/bus.mjs';
 import { quiet } from './core/log.mjs';
+import { Shell } from './features/shell/shell.mjs';
+import { Results } from './features/shell/results.mjs';
 
 const DESIGN_W = 1280;
 const DESIGN_H = 720;
@@ -26,7 +28,7 @@ const LAYOUT_LABEL = { foes: 'VIDA DOS INIMIGOS', hero: 'RETRATO E MENU DO HERÓ
 const LAYOUT_GAP = 12; // folga mínima entre blocos (px do palco)
 // área mínima de cada bloco, mesmo vazio (o retrato só aparece na vez do herói, mas o lugar dele é reservado)
 const LAYOUT_MIN = {
-  foes: (_W, _H) => ({ x: 30, y: 24, w: 380, h: 90 }),
+  foes: (W, _H) => ({ x: Math.max(0, W / 2 - 190), y: 90, w: 380, h: 90 }), // 18/12: alto, ao centro, abaixo da faixa de modo
   hero: (W, H) => ({ x: 0, y: H - 420, w: 300, h: 420 }),
   party: (W, H) => ({ x: W - 22 - 470, y: H - 22 - 150, w: 470, h: 150 }),
 };
@@ -120,9 +122,12 @@ export class Stage {
         </div>
         <div class="osc-gm osc-neon" hidden></div>
       </div>
-      <div class="osc-gc osc-neon" hidden></div>`;
+      <div class="osc-gc osc-z4 osc-neon" hidden></div>`;
     document.body.appendChild(root);
     this.root = root;
+    // 18/12: casca com as cinco zonas (faixa de modo, contexto, barra do mestre, janela central, aviso)
+    Shell.init(root);
+    Results.init(root);
     // modo transmissão: clique duplo no canto de cima à esquerda desliga (a interface do Foundry fica escondida)
     const exit = document.createElement('div');
     exit.className = 'osc-stream-exit';
@@ -136,6 +141,20 @@ export class Stage {
       cards: q('.osc-cards'), gm: q('.osc-gm'), pick: q('.osc-pick'), gc: q('.osc-gc'),
       grps: { foes: q('[data-grp="foes"]'), hero: q('[data-grp="hero"]'), party: q('[data-grp="party"]') },
     };
+    // o painel da criatura da vez mora na barra do mestre (zona 3), fora do palco escalado
+    Shell.slot().appendChild(this.els.gm);
+    Shell.register('combat', {
+      priority: 30,
+      active: () => !!FU.activeCombat(),
+      strip: () => {
+        const combat = FU.activeCombat();
+        if (!combat) return null;
+        const side = FU.currentSide(combat);
+        const sideTxt = side ? (side === FU.FRIENDLY ? 'VEZ DOS HERÓIS' : 'VEZ DAS CRIATURAS') : '';
+        return { label: `RODADA ${num(combat.round)}${sideTxt ? ` · ${sideTxt}` : ''}` };
+      },
+      gm: () => ({ title: 'COMBATE', items: this.layoutMode ? [{ act: 'layout', label: '✓ PRONTO', on: true }, { act: 'layoutreset', label: 'RESTAURAR' }] : [] }),
+    });
     for (const g of Object.values(this.els.grps)) {
       const h = document.createElement('div');
       h.className = 'osc-grp-handle';
@@ -208,6 +227,7 @@ export class Stage {
       try {
         this.render();
         this.#unstack();
+        Shell.refresh();
       } catch (err) {
         warn('render', err);
       }
@@ -220,7 +240,8 @@ export class Stage {
    */
   static #unstack() {
     const e = this.els;
-    const list = [e.gm, e.pick, e.sub, e.watch, e.gc].filter(Boolean);
+    // 18/12: o painel da criatura (e.gm) mora na barra do mestre e a janela de teste (e.gc) na janela central
+    const list = [e.pick, e.sub, e.watch].filter(Boolean);
     for (const el of list) el.style.translate = '';
     const s = this.scale || 1;
     const stage = e.stage.getBoundingClientRect();
@@ -341,6 +362,7 @@ export class Stage {
     const gc = enabled ? GroupCheck.html() : '';
     e.gc.hidden = !gc;
     this.#set(e.gc, gc);
+    Shell.center('gc', e.gc, !!gc);
 
     const prepared = FU.sceneCombat();
     const combat = FU.activeCombat();
@@ -643,70 +665,15 @@ export class Stage {
   }
 
   /* ---- faixa de rodada (canto de cima à direita) ---- */
-  static #stripPrep(combat) {
-    if (!game.user.isGM) return '';
-    const n = combat?.combatants?.size ?? 0;
-    const msg = !combat
-      ? `SEM COMBATE · <span class="osc-side">+ HERÓIS CRIA UM</span>`
-      : `COMBATE PREPARADO (${n}) · <span class="osc-side">${n ? 'INICIE PELO COMBAT TRACKER' : 'ADICIONE HERÓIS E INIMIGOS'}</span>`;
-    return `<div class="osc-round">${msg}</div>
-      <div class="osc-tools">${this.#gmTools()}${this.#layoutTools()}</div>`;
+  static #stripPrep(_combat) {
+    // 18/12: preparo do combate é pela barra do mestre (+ HERÓIS); nada flutua no palco
+    return '';
   }
 
-  static #layoutTools() {
-    const gear = `<button type="button" class="osc-tool is-icon" data-act="settings" title="Configurações do Otherside">⚙</button>`;
-    const pz = `<button type="button" class="osc-tool" data-act="personal" title="Tema, cores, fontes e tamanho só na sua tela">🎨 PERSONALIZAR</button>`;
-    if (!this.layoutMode) return `${pz}<button type="button" class="osc-tool" data-act="layout" title="Arrastar os blocos para organizar a tela (só na sua tela)">⇲ ORGANIZAR</button>${gear}`;
-    return `<button type="button" class="osc-tool is-on" data-act="layout">✓ PRONTO</button>
-      <button type="button" class="osc-tool" data-act="layoutreset" title="Voltar os blocos para o lugar original">RESTAURAR</button>`;
-  }
-
-  static #gmTools() {
-    return `<button type="button" class="osc-tool" data-act="addheroes">+ HERÓIS</button>
-      <button type="button" class="osc-tool" data-act="battlebg">FUNDO</button>
-      <button type="button" class="osc-tool" data-act="exploremap" title="Liga ou desliga o Modo Exploração (mapa de região) nesta cena">${canvas?.scene?.getFlag(MODULE_ID, 'explore')?.on ? '✓ MAPA' : 'MAPA'}</button>
-      <button type="button" class="osc-tool" data-act="interlude" title="Abre ou fecha o Interlúdio (descanso, Laços, atividades, fim de sessão)">INTERLÚDIO</button>
-      <button type="button" class="osc-tool" data-act="gcheck" title="Pedir um teste a todos os heróis (ex.: escapar de um ataque em área)">TESTE P/ TODOS</button>`;
-  }
-
-  static #strip(combat, party, _active) {
-    const side = FU.currentSide(combat);
-    const heroesSide = side === FU.FRIENDLY;
-    const sideTxt = side ? (heroesSide ? 'VEZ DOS HERÓIS' : 'VEZ DOS INIMIGOS') : '';
-    const list = heroesSide ? party : FU.foesOf(combat);
-    const chips = list
-      .map((c) => {
-        const t = FU.turnInfo(combat, c);
-        const name = (c.token?.name ?? c.name ?? c.actor.name).toUpperCase();
-        const multi = t.total > 1 ? ` ${t.total - t.left + 1}/${t.total}` : '';
-        if (t.active) return `<span class="osc-chip is-active">${esc(name)}${esc(t.total > 1 ? ` ${t.total - t.left + 1}/${t.total}` : '')} ▶</span>`;
-        if (t.defeated) return `<span class="osc-chip is-done">${esc(name)}</span>`;
-        if (t.left <= 0) return `<span class="osc-chip is-done">${esc(name)}</span>`;
-        const click = t.canStart ? ` data-act="start" data-id="${c.id}" title="Iniciar o turno"` : '';
-        return `<button type="button" class="osc-chip${t.canStart ? ' is-ready' : ''}"${click}>${esc(name)}${esc(multi)}</button>`;
-      })
-      .join('');
-    // o outro lado: quem ainda age depois
-    const other = heroesSide ? FU.foesOf(combat) : party;
-    const counts = new Map();
-    for (const c of other) {
-      const t = FU.turnInfo(combat, c);
-      if (t.left <= 0 || t.defeated) continue;
-      const name = c.token?.name ?? c.name ?? c.actor.name;
-      const cur = counts.get(name) ?? { n: 0, left: 0, total: t.total };
-      cur.n += 1;
-      cur.left += t.left;
-      counts.set(name, cur);
-    }
-    const later = [...counts]
-      .map(([name, v]) => (v.total > 1 ? `${name} ${v.total - v.left + 1}/${v.total}` : v.n > 1 ? `${name} ×${v.n}` : name))
-      .join(', ');
-    const laterTxt = later ? `depois: ${heroesSide ? 'criaturas' : 'heróis'} (${esc(later)})` : '';
-    // Fabula Ultima não tem ordem de turnos: quem age se escolhe pelos cards (heróis) ou pelo token (criaturas)
-    void chips;
-    void laterTxt;
-    return `<div class="osc-round">RODADA ${num(combat.round)}${sideTxt ? ` · <span class="osc-side">${sideTxt}</span>` : ''}</div>
-      <div class="osc-tools">${game.user.isGM && !this.layoutMode ? this.#gmTools() : ''}${this.#layoutTools()}</div>`;
+  static #strip(_combat, _party, _active) {
+    // 18/12: a rodada vai para a faixa de modo (zona 1) e os botões para a barra do mestre (zona 3).
+    // Fabula Ultima não tem ordem de turnos: quem age se escolhe pelos cards (heróis) ou pelo token (criaturas).
+    return '';
   }
 
   /* ---- busto ---- */
@@ -1203,19 +1170,9 @@ export class Stage {
 
   /** Painel da criatura ao lado do token (ou num lugar fixo, se não houver token na tela). */
   static #placeGm(c) {
-    const e = this.els;
-    const r = this.#tokenRect(c);
-    let x = 450;
-    let y = 150;
-    if (r) {
-      x = r.x + r.w + 24;
-      y = r.y - 20;
-      const W = e.stage.offsetWidth;
-      if (x + 320 > W - 300) x = Math.max(20, r.x - 340); // não cobre os cards do grupo
-      y = clamp(y, 140, e.stage.offsetHeight - 470);
-    }
-    e.gm.style.left = `${Math.round(x)}px`;
-    e.gm.style.top = `${Math.round(y)}px`;
+    // 18/12: o painel está na barra do mestre; a posição vem do CSS da zona 3
+    void c;
+    this.els.gm.style.left = this.els.gm.style.top = '';
   }
 
   /* ---- escolha de alvos / sorteio ---- */

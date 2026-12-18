@@ -28,7 +28,9 @@
     "scripts/main.mjs"
   ],
   "styles": [
-    "styles/otherside.css"
+    "styles/tokens.css",
+    "styles/otherside.css",
+    "styles/shell.css"
   ],
   "socket": true,
   "url": "https://github.com/v0iddreamer/otherside-combat",
