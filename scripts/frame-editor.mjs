@@ -40,7 +40,7 @@ export async function openFrameEditor(actor) {
   const img = el.querySelector('.osc-fe-img');
   const frame = el.querySelector('.osc-fe-frame');
   await new Promise((r) => {
-    if (img.complete && img.naturalWidth) return r();
+    if (img.complete) return r();
     img.onload = img.onerror = r;
   });
   if (!img.naturalWidth) {

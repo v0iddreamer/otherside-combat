@@ -1,0 +1,89 @@
+/*
+ * Peça: barra do mestre (zona 3, fora do palco, escala --ui-s) + bloco CRIATURA + sorteio de alvo. 0.28.1.
+ * Só o mestre vê = contorno violeta tracejado + selo MESTRE. Botões retos (0°), borda sólida fina, VT323 24.
+ * Enquanto uma criatura age, o bloco CRIATURA vai para o topo e o grupo "mesa" recolhe.
+ */
+#osc-root .osc-z3 {
+  --g: var(--ui-s, 1);
+  width: calc(260px * var(--g)); padding: calc(8px * var(--g)); gap: calc(8px * var(--g));
+  background: var(--t-bg); border: 2px dashed var(--sem-gm, #9b6bff); font-family: var(--t-f-cmd);
+}
+#osc-root .osc-z3-bar, #osc-root .osc-z3-sec { gap: calc(6px * var(--g)); }
+#osc-root .osc-z3-head { font-family: var(--t-f-cmd); font-size: calc(var(--u-label) * var(--g)); letter-spacing: 2px; color: var(--t-dim); }
+#osc-root .osc-seal { font-family: var(--t-f-cmd); font-size: calc(var(--u-label) * var(--g)); letter-spacing: 2px; padding: 0 6px; background: var(--sem-gm, #9b6bff); color: var(--t-ink-dark); }
+#osc-root .osc-z3-fold { font-size: calc(var(--u-label) * var(--g)); color: var(--t-dim); }
+#osc-root .osc-z3-k { font-family: var(--t-f-cmd); font-size: calc(var(--u-label) * var(--g)); letter-spacing: 2px; text-transform: uppercase; color: var(--t-dim); border-top: 1px solid rgba(155, 107, 255, .45); padding-top: calc(6px * var(--g)); }
+#osc-root .osc-z3 .osc-sb, #osc-root .osc-z3-sec[data-sec="mesa"] .osc-sb, #osc-root .osc-z3-gear .osc-sb {
+  transform: none; clip-path: none; font-family: var(--t-f-cmd); font-size: calc(var(--u-cmd) * var(--g)); line-height: 1.15; letter-spacing: 1px;
+  padding: calc(2px * var(--g)) calc(10px * var(--g)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left;
+  color: var(--t-ink); background: var(--t-bg-act); border: 1px solid var(--t-edge); border-style: solid;
+}
+#osc-root .osc-z3 .osc-sb:hover { background: color-mix(in srgb, var(--sem-gm, #9b6bff) 22%, var(--t-bg-act)); }
+#osc-root .osc-z3 .osc-sb.is-main { border: 2px solid var(--sem-gm, #9b6bff); color: var(--t-ink); }
+#osc-root .osc-z3 .osc-sb.is-on { background: var(--sem-gm, #9b6bff); border-color: var(--sem-gm, #9b6bff); color: var(--t-ink-dark); }
+#osc-root .osc-z3 .osc-sb.is-end { border-color: var(--sem-warn, #ffd23f); color: var(--sem-warn, #ffd23f); }
+#osc-root .osc-z3 .osc-sb[aria-expanded="true"], #osc-root .osc-z3 .osc-sb.is-open { background: var(--t-bg-act); border-color: var(--sem-gm, #9b6bff); color: var(--sem-gm, #9b6bff); } /* aberto = borda na cor + seta, nunca sólido */
+
+/* bloco CRIATURA no topo; "mesa" recolhe enquanto ela age */
+#osc-root .osc-z3-bar { display: contents; } /* cabeçalho sempre em cima, bloco CRIATURA logo abaixo */
+#osc-root .osc-z3-head { order: -2; }
+#osc-root .osc-z3-slot { order: -1; display: flex; flex-direction: column; gap: calc(6px * var(--g)); }
+#osc-root .osc-z3:has(.osc-z3-slot .osc-gm:not([hidden])) :is(.osc-z3-sec[data-sec="mesa"], .osc-z3-k, .osc-z3-gear) { display: none; }
+#osc-root .osc-z3-slot .osc-gm {
+  position: relative; padding: 0 0 0 calc(8px * var(--g)); background: none; border: 0; box-shadow: none; clip-path: none;
+}
+#osc-root .osc-z3-slot .osc-gm::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--c, #d6dbe6); }
+#osc-root .osc-z3-slot .osc-gm[data-tier="elite"] { --c: #22f0ff; }
+#osc-root .osc-z3-slot .osc-gm[data-tier="champion"] { --c: #ffc94a; }
+#osc-root .osc-z3-slot .osc-gm[data-tier="minor"] { --c: #ff7a3d; }
+#osc-root .osc-z3-slot .osc-gm[data-tier="major"] { --c: #ff2bd6; }
+#osc-root .osc-z3-slot .osc-gm[data-tier="supreme"] { --c: #c58bff; }
+#osc-root .osc-z3-slot .osc-gm > .osc-band { display: none; }
+#osc-root .osc-z3-slot .osc-gm-in { padding: 0; gap: calc(4px * var(--g)); background: none; }
+#osc-root .osc-z3-slot .osc-sub-head { font-family: var(--t-f-cmd); font-size: calc(var(--u-label) * var(--g)); letter-spacing: 2px; color: var(--t-dim); }
+#osc-root .osc-z3-slot .osc-x { font-size: calc(var(--u-label) * var(--g)); color: var(--t-dim); }
+#osc-root .osc-z3-slot .osc-gm-name { font-family: var(--t-f-title); font-size: calc(24px * var(--g)); line-height: 1; letter-spacing: 1px; color: var(--t-ink); margin: 0; overflow-wrap: anywhere; }
+#osc-root .osc-z3-slot .osc-gm-turn { font-family: var(--t-f-cmd); font-size: calc(var(--u-label) * var(--g)); letter-spacing: 2px; color: var(--c, #d6dbe6); margin-bottom: calc(4px * var(--g)); }
+#osc-root .osc-z3-slot .osc-grow.is-sub { white-space: normal; text-align: left; }
+#osc-root .osc-z3-slot .osc-grow.is-attack { display: flex; flex-direction: column; align-items: stretch; text-align: left; } /* 2 linhas fixas: rótulo + nome */
+#osc-root .osc-z3-slot .osc-grow.is-attack b { font-weight: 400; }
+#osc-root .osc-z3-slot .osc-grow.is-attack span { font-family: var(--t-f-read); font-size: calc(var(--u-read) * var(--g)); color: var(--t-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#osc-root .osc-z3-slot .osc-grow {
+  font-family: var(--t-f-cmd); font-size: calc(var(--u-cmd) * var(--g)); line-height: 1.15; padding: calc(2px * var(--g)) calc(10px * var(--g));
+  color: var(--t-ink); background: var(--t-bg-act); border: 1px solid var(--t-edge); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#osc-root .osc-z3-slot .osc-grow:hover { background: color-mix(in srgb, var(--sem-gm, #9b6bff) 22%, var(--t-bg-act)); }
+#osc-root .osc-z3-slot .osc-grow.is-attack { border: 2px solid var(--sem-gm, #9b6bff); color: var(--t-ink); }
+#osc-root .osc-z3-slot .osc-grow.is-attack:hover { background: color-mix(in srgb, var(--sem-gm, #9b6bff) 22%, var(--t-bg-act)); color: var(--t-ink); }
+#osc-root .osc-z3-slot .osc-grow.is-open { background: var(--t-bg-act); border-color: var(--sem-gm, #9b6bff); color: var(--sem-gm, #9b6bff); }
+#osc-root .osc-z3-slot .osc-grow.is-sub { font-family: var(--t-f-cmd); font-size: calc(var(--u-cmd) * .85 * var(--g)); padding-left: calc(20px * var(--g)); border-color: transparent; background: none; }
+#osc-root .osc-z3-slot .osc-grow.is-sub { display: flex; align-items: baseline; gap: calc(8px * var(--g)); }
+#osc-root .osc-z3-slot .osc-grow.is-sub span { flex: 1; }
+#osc-root .osc-z3-slot .osc-grow.is-sub small { flex: none; font-family: var(--t-f-cmd); font-size: calc(var(--u-cmd) * .85 * var(--g)); color: var(--sem-mana, #4aa8ff); }
+#osc-root .osc-z3-slot .osc-grow.is-dim { color: var(--t-ink); opacity: .45; }
+#osc-root .osc-z3-slot .osc-grow:is(.is-end, .is-start) { border: 2px solid var(--sem-warn, #ffd23f); color: var(--sem-warn, #ffd23f); margin-top: calc(4px * var(--g)); }
+#osc-root .osc-z3-slot .osc-grow:is(.is-end, .is-start):hover { background: var(--sem-warn, #ffd23f); color: var(--t-ink-dark); }
+
+/* sorteio de alvo, logo abaixo do bloco CRIATURA */
+#osc-root .osc-z3-slot .osc-pick { position: static; width: auto; transform: none; padding: 0; background: none; border: 0; box-shadow: none; }
+#osc-root .osc-z3-slot .osc-pick > .osc-band { display: none; }
+#osc-root .osc-z3-slot .osc-pick-in { padding: calc(6px * var(--g)) 0 0; gap: calc(6px * var(--g)); border-top: 1px solid rgba(155, 107, 255, .45); }
+#osc-root .osc-z3-slot .osc-pick-title { font-family: var(--t-f-cmd); font-size: calc(var(--u-label) * var(--g)); font-weight: 400; letter-spacing: 2px; color: var(--t-dim); }
+#osc-root .osc-z3-slot .osc-pick-title .osc-cyan { display: block; font-family: var(--t-f-title); font-size: calc(var(--u-name) * var(--g)); letter-spacing: 1px; color: var(--t-accent2); }
+#osc-root .osc-z3-slot :is(.osc-pick-note, .osc-pick-warn) { font-family: var(--t-f-read); font-size: calc(14px * var(--g)); line-height: 1.3; color: var(--t-dim); }
+#osc-root .osc-z3-slot .osc-pick-warn { color: var(--sem-warn, #ffd23f); }
+#osc-root .osc-z3-slot .osc-pick-btns { display: flex; flex-direction: column; gap: calc(4px * var(--g)); }
+#osc-root .osc-z3-slot .osc-btn {
+  min-height: 0; font-family: var(--t-f-cmd); font-size: calc(var(--u-cmd) * var(--g)); font-weight: 400; line-height: 1.15; padding: calc(2px * var(--g)) calc(10px * var(--g));
+  text-align: left; color: var(--t-ink); background: var(--t-bg-act); border: 1px solid var(--t-edge); cursor: pointer;
+}
+#osc-root .osc-z3-slot .osc-btn.is-primary { border: 2px solid var(--sem-gm, #9b6bff); background: var(--t-bg-act); color: var(--t-ink); }
+#osc-root .osc-z3-slot .osc-btn.is-ghost { border-color: transparent; color: var(--t-dim); }
+#osc-root .osc-z3-slot .osc-btn:hover { background: color-mix(in srgb, var(--sem-gm, #9b6bff) 22%, var(--t-bg-act)); filter: none; }
+#osc-root .osc-z3-sec:empty { display: none; }
+#osc-root .osc-z3-slot .osc-btn.is-ghost { background: none; }
+/* rótulo em duas linhas fixas: nome (VT323 24) / custo ou detalhe (rótulo 14) */
+#osc-root .osc-z3 .osc-sb:has(> small) { display: flex; flex-direction: column; align-items: flex-start; }
+#osc-root .osc-z3 .osc-sb > b { font-weight: 400; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+#osc-root .osc-z3 .osc-sb > small { font-family: var(--t-f-cmd); font-size: calc(var(--u-label) * var(--g)); letter-spacing: 2px; color: var(--t-dim); }
+#osc-root .osc-z3 .osc-sb.is-on > small { color: inherit; }

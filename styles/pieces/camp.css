@@ -1,0 +1,59 @@
+/*
+ * Peça: acampamento do Interlúdio (estrutura da V2: cena própria, coluna de retratos, uma ficha por vez).
+ * Só estrutura e leitura das --t-* do tema; a linguagem "Mundo" (papel/latão) vem na revisão de arte (peça 10).
+ * O centro da cena fica livre: a coluna de retratos e a ficha de ações ocupam o mesmo lugar, uma de cada vez.
+ */
+#osc-root[data-mode="interlude"] .osc-camp {
+  --g: var(--ui-s, 1);
+  position: absolute; left: calc(var(--sh-l, 0px) + 12px * var(--g)); top: calc(var(--sh-t, 0px) + 100px * var(--g));
+  color: var(--t-ink); font-family: var(--t-f-read); font-size: calc(var(--u-read) * var(--g)); line-height: 1.4;
+}
+#osc-root[data-mode="interlude"] .osc-camp section {
+  box-sizing: border-box; width: calc(340px * var(--g)); max-height: calc(100vh - var(--sh-t, 0px) - var(--sh-b, 0px) - 125px * var(--g));
+  overflow: auto; scrollbar-width: thin; pointer-events: auto; padding: calc(12px * var(--g));
+  background: var(--t-bg); border: var(--t-bw, 2px) solid var(--t-edge);
+  clip-path: polygon(0 0, calc(100% - var(--t-cut, 8px)) 0, 100% var(--t-cut, 8px), 100% 100%, var(--t-cut, 8px) 100%, 0 calc(100% - var(--t-cut, 8px)));
+}
+#osc-root[data-mode="interlude"] .osc-camp-rail:has(+ .osc-camp-sheet) { display: none; }
+#osc-root[data-mode="interlude"] .osc-camp-sheet { width: calc(420px * var(--g)); }
+#osc-root[data-mode="interlude"] .osc-camp header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: calc(8px * var(--g)); }
+#osc-root[data-mode="interlude"] .osc-camp header strong { font-family: var(--t-f-title); font-weight: 400; font-size: calc(var(--u-title) * var(--g)); line-height: 1; letter-spacing: 1px; color: var(--t-ink); overflow-wrap: anywhere; }
+#osc-root[data-mode="interlude"] .osc-camp :is(button, input, select) {
+  width: auto; max-width: 100%; height: auto; min-height: 0; padding: calc(2px * var(--g)) calc(10px * var(--g));
+  font-family: var(--t-f-cmd); font-size: calc(var(--u-cmd) * .85 * var(--g)); line-height: 1.15;
+  color: var(--t-ink); background: var(--t-bg-act); border: 1px solid var(--t-edge); border-radius: 0; box-shadow: none; transform: none; clip-path: none;
+}
+#osc-root[data-mode="interlude"] .osc-camp button { cursor: pointer; }
+#osc-root[data-mode="interlude"] .osc-camp button:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--t-accent) 22%, var(--t-bg-act)); outline: none; }
+#osc-root[data-mode="interlude"] .osc-camp button[aria-expanded="true"] { border-color: var(--t-hot); color: var(--t-hot); }
+#osc-root[data-mode="interlude"] .osc-camp small { display: block; font-size: calc(var(--u-label) * var(--g)); color: var(--t-dim); }
+#osc-root[data-mode="interlude"] .osc-camp .osc-il-heroes { display: block; margin: calc(8px * var(--g)) 0; }
+#osc-root[data-mode="interlude"] .osc-camp .osc-il-hero {
+  display: grid; grid-template-columns: repeat(3, 1fr); column-gap: calc(6px * var(--g)); align-items: baseline;
+  position: relative; width: auto; padding: calc(8px * var(--g)) 0; text-align: left; background: none; border: 0; border-top: 1px solid var(--t-edge); border-radius: 0;
+}
+#osc-root[data-mode="interlude"] .osc-camp .osc-il-hero > :not(.osc-il-bar) { grid-column: 1 / -1; }
+#osc-root[data-mode="interlude"] .osc-camp .osc-camp-pick { display: flex; align-items: center; justify-content: flex-start; gap: calc(10px * var(--g)); width: 100%; padding: 0; background: none; border: 0; text-align: left; }
+#osc-root[data-mode="interlude"] .osc-camp .osc-camp-pick:is(:hover, :focus-visible) { background: none; }
+#osc-root[data-mode="interlude"] .osc-camp .osc-il-hero img {
+  flex: none; margin: 0; width: calc(48px * var(--g)); height: calc(48px * var(--g)); object-fit: cover; object-position: center 20%; border: 2px solid var(--t-edge); border-radius: 0;
+}
+#osc-root[data-mode="interlude"] .osc-camp .osc-camp-pick:is(:hover, [aria-expanded="true"]) img { border-color: var(--t-hot); }
+#osc-root[data-mode="interlude"] .osc-camp .osc-il-hero b { flex: 1; margin: 0; text-align: left; font-family: var(--t-f-title); font-weight: 400; font-size: calc(var(--u-name) * var(--g)); line-height: 1.1; color: var(--t-ink); overflow-wrap: anywhere; }
+#osc-root[data-mode="interlude"] .osc-camp .osc-il-bar { display: block; background: none; border: 0; margin: calc(4px * var(--g)) 0 0; height: auto; }
+#osc-root[data-mode="interlude"] .osc-camp .osc-il-bar i { display: none; }
+#osc-root[data-mode="interlude"] .osc-camp .osc-il-bar span { position: static; font-family: var(--t-f-cmd); font-size: calc(var(--u-num) * var(--g)); line-height: 1; white-space: nowrap; color: var(--sem-warn, #ffd23f); }
+#osc-root[data-mode="interlude"] .osc-camp .osc-il-bar span small { display: inline; font-size: calc(var(--u-label) * var(--g)); letter-spacing: 1px; color: var(--t-dim); }
+#osc-root[data-mode="interlude"] .osc-camp .osc-il-bar.hp span { color: var(--sem-life, #ff4f9a); }
+#osc-root[data-mode="interlude"] .osc-camp .osc-il-bar.mp span { color: var(--sem-mana, #4aa8ff); }
+#osc-root[data-mode="interlude"] .osc-camp .osc-il-tags { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: calc(6px * var(--g)); margin: calc(4px * var(--g)) 0 0; }
+#osc-root[data-mode="interlude"] .osc-camp > section > small { font-family: var(--t-f-read); font-size: calc(var(--u-read) * var(--g)); color: var(--t-dim); }
+#osc-root[data-mode="interlude"] .osc-camp .osc-il-tags em:not(.ok), #osc-root[data-mode="interlude"] .osc-camp .osc-il-own > .osc-xk { display: none; }
+#osc-root[data-mode="interlude"] .osc-camp .osc-il-tags em.ok { font-style: normal; font-family: var(--t-f-cmd); font-size: calc(var(--u-label) * var(--g)); letter-spacing: 1px; line-height: 1; padding: calc(2px * var(--g)) calc(6px * var(--g)); color: var(--t-ink-dark); background: var(--sem-discovery, #c6ff3d); border: 0; }
+#osc-root[data-mode="interlude"] .osc-camp .osc-il-done { font-style: normal; font-size: calc(var(--u-read) * var(--g)); color: var(--sem-discovery, #c6ff3d); border: 0; }
+#osc-root[data-mode="interlude"] .osc-camp :is(.osc-il-gm, .osc-il-own) { margin: calc(10px * var(--g)) 0 0; padding: calc(6px * var(--g)) 0; background: none; border: 0; border-top: 1px solid var(--t-edge); }
+#osc-root[data-mode="interlude"] .osc-camp .osc-il-row { display: flex; flex-wrap: wrap; gap: calc(8px * var(--g)); margin-top: calc(12px * var(--g)); }
+#osc-root[data-mode="interlude"] .osc-camp .osc-il-row > span { flex-basis: 100%; font-family: var(--t-f-cmd); font-size: calc(var(--u-label) * var(--g)); letter-spacing: 2px; text-transform: uppercase; color: var(--t-dim); }
+#osc-root[data-mode="interlude"] .osc-camp .osc-il-row :is(input, select) { flex: 1 1 calc(140px * var(--g)); min-width: 0; }
+#osc-root[data-mode="interlude"] .osc-camp .osc-il-row:has([name="mode"] option[value="new"]:checked) [name="which"],
+#osc-root[data-mode="interlude"] .osc-camp .osc-il-row:has([name="mode"] option:not([value="new"]):checked) [name="name"] { display: none; }

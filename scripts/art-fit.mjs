@@ -176,3 +176,14 @@ export function fitAll(root, sel, opts) {
 }
 
 export const ART_FIT_ID = MODULE_ID;
+
+export function installPortraitFallback(root) {
+  const portraitFallback = new URL('../styles/portrait.svg', import.meta.url).href;
+  // Capture também imagens criadas depois, sem substituir onerror do cut-in.
+  root.addEventListener('error', ({ target }) => {
+    if (!(target instanceof HTMLImageElement) || !target.matches('.osc-ci-art img,.osc-bust-img,.osc-def-img,.osc-il-hero img,.osc-il-focus img,.osc-scan-img,.osc-xnpc img,.osc-xenc-row img,.osc-trow img')) return;
+    if (target.getAttribute('src') === portraitFallback) return;
+    target.removeAttribute('data-frame');
+    target.src = portraitFallback;
+  }, true);
+}

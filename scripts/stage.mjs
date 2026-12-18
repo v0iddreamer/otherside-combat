@@ -2,6 +2,7 @@
  * O palco: toda a interface de combate, desenhada numa tela de 1280 px de largura (como o mockup)
  * e escalada para caber entre as barras do Foundry. Assim as proporções são sempre as do mockup.
  */
+import { attackRate } from './settings.mjs';
 import { MODULE_ID, esc, num, clamp, setting, glitchName, warn, streamOn, isStreamUser } from './util.mjs';
 import * as FU from './fu.mjs';
 import { pickBattleBg } from './battle-bg.mjs';
@@ -11,7 +12,7 @@ import { applyHeroColor, pickHeroColor, syncFoeColors } from './hero-color.mjs';
 import { Sync } from './sync.mjs';
 import { grayCanvas } from './foe-focus.mjs';
 import { GroupCheck } from './group-check.mjs';
-import { fitArt, fitAll, frameAttr } from './art-fit.mjs';
+import { fitArt, fitAll, frameAttr, installPortraitFallback } from './art-fit.mjs';
 import { openFrameEditor } from './frame-editor.mjs';
 import { applyPersonal, pset, openPersonalize } from './personal.mjs';
 import { recordHp } from './battle-stats.mjs';
@@ -105,6 +106,7 @@ export class Stage {
     initDamageTypes();
     const root = document.createElement('div');
     root.id = 'osc-root';
+    installPortraitFallback(root);
     root.innerHTML = `
       <div id="osc-stage" hidden>
         <div class="osc-world"></div>
@@ -112,7 +114,7 @@ export class Stage {
         <div class="osc-strip"></div>
         <div class="osc-grp" data-grp="party"><div class="osc-cards"></div></div>
         <div class="osc-grp" data-grp="hero">
-          <div class="osc-bust" hidden><div class="osc-bust-band"></div><div class="osc-bust-glow"></div><div class="osc-bust-frame"></div><div class="osc-bust-win"><img class="osc-bust-img" alt=""></div><div class="osc-bust-tag">[ ARTE DO ATOR · TORSO ]</div><div class="osc-bust-plate"></div></div>
+          <div class="osc-bust" hidden><div class="osc-bust-band"></div><div class="osc-bust-glow"></div><div class="osc-bust-fwrap"><div class="osc-bust-frame"></div></div><div class="osc-bust-win"><img class="osc-bust-img" alt=""></div><div class="osc-bust-tag">[ ARTE DO ATOR · TORSO ]</div><div class="osc-bust-plate"></div></div>
           <div class="osc-fan"></div>
           <div class="osc-watch" hidden></div>
           <div class="osc-def" hidden></div>
@@ -141,7 +143,8 @@ export class Stage {
       cards: q('.osc-cards'), gm: q('.osc-gm'), pick: q('.osc-pick'), gc: q('.osc-gc'),
       grps: { foes: q('[data-grp="foes"]'), hero: q('[data-grp="hero"]'), party: q('[data-grp="party"]') },
     };
-    // o painel da criatura da vez mora na barra do mestre (zona 3), fora do palco escalado
+    // 0.28.1: o painel da criatura fica no TOPO da barra do mestre (só o mestre vê = violeta tracejado);
+    // o sorteio de alvo abre logo abaixo, na mesma coluna, e o grupo "mesa" recolhe enquanto a criatura age.
     Shell.slot().appendChild(this.els.gm);
     Shell.register('combat', {
       priority: 30,
@@ -151,7 +154,8 @@ export class Stage {
         if (!combat) return null;
         const side = FU.currentSide(combat);
         const sideTxt = side ? (side === FU.FRIENDLY ? 'VEZ DOS HERÓIS' : 'VEZ DAS CRIATURAS') : '';
-        return { label: `RODADA ${num(combat.round)}${sideTxt ? ` · ${sideTxt}` : ''}` };
+        const round = num(combat.round);
+        return { round, side: sideTxt, label: `RODADA ${round}${sideTxt ? ` · ${sideTxt}` : ''}` };
       },
       gm: () => ({ title: 'COMBATE', items: this.layoutMode ? [{ act: 'layout', label: '✓ PRONTO', on: true }, { act: 'layoutreset', label: 'RESTAURAR' }] : [] }),
     });
@@ -322,6 +326,7 @@ export class Stage {
     const s = Math.min(h / DESIGN_H, Math.max(w / DESIGN_W, Math.min((h / DESIGN_H) * 0.75, w / 950))) * user * (streamOn() ? STREAM_SCALE : BASE_SCALE); // 0.21.1: 30% menor que o mockup (Luan: estava tudo grande)
     this.root.dataset.narrow = w / s < 1180 ? '1' : '0';
     this.scale = s;
+    this.root.style.setProperty('--ui-s', s.toFixed(3)); // 0.28.1: a casca usa a mesma escala do palco
     this.offset = { x: left, y: top };
     const st = this.els.stage.style;
     st.left = `${left}px`;
@@ -514,7 +519,7 @@ export class Stage {
     clearTimeout(this.#defTimer);
     const hits = new Set(Object.entries(res).filter(([, r]) => r === 'hit').map(([k]) => k));
     this.#defHits = hits;
-    this.#defTimer = setTimeout(() => this.#defLeave(), hits.size ? 12000 : 2600);
+    this.#defTimer = setTimeout(() => this.#defLeave(), hits.size ? 12000 : 2600 / attackRate());
   }
 
   static #defDamaged(actor) {
@@ -523,7 +528,7 @@ export class Stage {
     if (!hits.delete(this.#targetKey(actor)) || hits.size) return;
     clearTimeout(this.#defTimer);
     // deixa o número de dano subir e o card tremer antes de sair
-    this.#defTimer = setTimeout(() => this.#defLeave(), 1800);
+    this.#defTimer = setTimeout(() => this.#defLeave(), 1800 / attackRate());
   }
 
   static #defLeave() {
@@ -641,12 +646,33 @@ export class Stage {
         <span class="osc-foe-plate">${badge}<span class="osc-foe-name">${esc(name)}</span><span class="osc-foe-kind">${KIND[tier]}</span></span>
         <span class="osc-foe-bar">${segs}</span>${nums}</div>`;
     }
-    const sub = [KIND[tier], `NÍVEL ${num(s.level?.value)}`, turns > 1 ? `×${turns} TURNOS` : ''].filter(Boolean).join(' · ');
+    // 0.28.1: linha de cima = patente · turnos e, à direita, ULTIMA; linha de baixo = barra na largura toda + números
+    const sub = `${KIND[tier]}${turns > 1 ? ` ×${turns}` : ''}`; // ×N = turnos por rodada
     return `<div class="${cls}">
-      <div class="osc-foe-plate">${badge}<div class="osc-foe-txt"><div class="osc-foe-sub">${esc(sub)}</div>
+      <div class="osc-foe-plate">${badge}<div class="osc-foe-txt"><div class="osc-foe-top"><span class="osc-foe-sub">${esc(sub)}</span>${ultima}</div>
         <div class="osc-foe-name osc-rgb${tier === 'champion' ? '' : ' osc-jit'}">${glitchName(name)}</div></div></div>
-      <div class="osc-foe-row"><span class="osc-foe-bar">${segs}</span>${ultima}${nums}</div>
+      <div class="osc-foe-row"><span class="osc-foe-bar">${segs}</span>${nums}</div>
     </div>`;
+  }
+
+  /** Chip de grupo: inimigos comuns iguais, uma mini-barra por criatura (ordem de iniciativa). */
+  static #foeGroup(list, active) {
+    const a = list[0].actor;
+    const tier = this.#tierOf(a);
+    const name = (list[0].token?.name ?? a.name).toUpperCase();
+    const anyActive = list.some((c) => c.id === active?.id);
+    const allKo = list.every((c) => FU.res(c.actor).hp.value <= 0 || c.isDefeated);
+    const bars = list.map((c) => {
+      const { hp } = FU.res(c.actor);
+      const f = hp.max > 0 ? clamp((hp.value / hp.max) * 100, 0, 100).toFixed(1) : '0';
+      const ko = hp.value <= 0 || c.isDefeated;
+      const nums = game.user.isGM ? `<small>${hp.value}/${hp.max}</small>` : '';
+      return `<span class="osc-foe-mini${ko ? ' is-ko' : ''}${c.id === active?.id ? ' is-active' : ''}"><span class="osc-seg"><b style="width:${f}%"></b><i style="width:${f}%"></i></span>${nums}</span>`;
+    }).join('');
+    const badge = { elite: '◆', champion: '★' }[tier] ?? '';
+    return `<div class="osc-foe t-${tier} is-small is-group${anyActive ? ' is-active' : ''}${allKo ? ' is-ko' : ''}">
+      <span class="osc-foe-plate">${badge ? `<span class="osc-foe-badge">${badge}</span>` : ''}<span class="osc-foe-name">${esc(name)}</span><span class="osc-foe-count">×${list.length}</span></span>
+      <span class="osc-foe-minis">${bars}</span></div>`;
   }
 
   static #banner(combat) {
@@ -655,10 +681,17 @@ export class Stage {
     const active = FU.activeCombatant(combat);
     const seen = new Set();
     const order = { elite: 0, soldier: 1 };
-    const smalls = FU.foesOf(combat)
-      .filter((c) => !bossIds.has(c.id) && c.actor && !seen.has(c.actor.uuid) && seen.add(c.actor.uuid))
-      .sort((x, y) => (order[this.#tierOf(x.actor)] ?? 0) - (order[this.#tierOf(y.actor)] ?? 0))
-      .map((c) => this.#foeBar(c, active, false))
+    // 0.28.1: inimigos comuns iguais (mesmo nome e patente) viram um chip só "NOME ×N" com mini-barras empilhadas
+    const groups = new Map();
+    for (const c of FU.foesOf(combat)) {
+      if (bossIds.has(c.id) || !c.actor || seen.has(c.actor.uuid)) continue;
+      seen.add(c.actor.uuid);
+      const k = `${this.#tierOf(c.actor)}|${(c.token?.name ?? c.actor.name).toUpperCase()}`;
+      groups.set(k, [...(groups.get(k) ?? []), c]);
+    }
+    const smalls = [...groups.values()]
+      .sort((x, y) => (order[this.#tierOf(x[0].actor)] ?? 0) - (order[this.#tierOf(y[0].actor)] ?? 0))
+      .map((g) => (g.length > 1 ? this.#foeGroup(g, active) : this.#foeBar(g[0], active, false)))
       .join('');
     const big = bosses.map((c, i) => this.#foeBar(c, active, true).replace('class="osc-foe ', `class="osc-foe${i ? ' is-second' : ''} `)).join('');
     return big + (smalls ? `<div class="osc-minis">${smalls}</div>` : '');
@@ -686,6 +719,14 @@ export class Stage {
     }
     const art = FU.artOf(c.actor, c);
     e.bust.hidden = false;
+    // 0.28.1: sem arte = silhueta na cor do herói com a inicial (nada de quadro vazio)
+    const noArt = !art || /icons\/svg\/mystery-man|icons\/svg\/(?:cowled|item-bag)/.test(art);
+    e.bust.classList.toggle('is-noart', noArt);
+    e.bust.style.setProperty('--ini', JSON.stringify((c.token?.name ?? c.actor.name ?? '?').trim().charAt(0).toUpperCase()));
+    if (!e.bustImg._oscErr) {
+      e.bustImg._oscErr = true;
+      e.bustImg.addEventListener('error', () => e.bust.classList.add('is-noart'));
+    }
     e.bust.classList.toggle('is-ko', !!c.isDefeated || FU.res(c.actor).hp.value <= 0);
     e.bust.classList.toggle('is-crisis', FU.inCrisis(c.actor) && FU.res(c.actor).hp.value > 0);
     // placa: nome e a Identidade da ficha (a frase que define o personagem); sem ela, Tema/Origem
@@ -698,7 +739,7 @@ export class Stage {
       : [r.theme?.name, r.origin?.name].map((x) => String(x ?? '').trim()).filter(Boolean).join(' · ') || (lvl ? `NÍVEL ${lvl}` : '');
     this.#set(e.bustPlate, `<span class="osc-bp-kick">VEZ DE</span><span class="osc-bp-name osc-rgb${(() => { const n = (c.token?.name ?? a.name).length; return n > 16 ? ' is-xs' : n > 11 ? ' is-sm' : ''; })()}" title="${esc(c.token?.name ?? a.name)}">${esc((c.token?.name ?? a.name).toUpperCase())}</span>${line ? `<span class="osc-bp-line">${esc(line)}</span>` : ''}`);
     const fr = (frameAttr(a).match(/"(.*)"/) ?? [])[1] ?? '';
-    if (e.bust.dataset.id === c.id && e.bustImg.getAttribute('src') === art) {
+    if (e.bust.dataset.id === c.id && e.bustImg.dataset.source === art) {
       // só mudou o ajuste manual: reenquadra sem refazer a entrada
       if ((e.bustImg.dataset.frame ?? '') !== fr) {
         if (fr) e.bustImg.dataset.frame = fr;
@@ -710,6 +751,7 @@ export class Stage {
     e.bust.dataset.id = c.id;
     if (fr) e.bustImg.dataset.frame = fr;
     else delete e.bustImg.dataset.frame;
+    e.bustImg.dataset.source = art;
     e.bustImg.src = art;
     fitArt(e.bustImg);
     e.bust.classList.remove('is-in');
@@ -1015,6 +1057,9 @@ export class Stage {
     if (this.openCat === 'spells') head += ` · PM ${r.mp.value}/${r.mp.max}`;
     if (this.openCat === 'items') head = `ITENS · PI ${r.ip.value}/${r.ip.max}`;
     const hover = list.find((x) => x.key === this.hoverKey) ?? list.find((x) => !x.dim) ?? list[0];
+    // 0.28.1: altura fixa da descrição (evita o pisca da 0.15), calculada pela maior descrição desta lista (~36 letras por linha)
+    const lines = (t, cap) => Math.min(cap, Math.ceil(String(t ?? '').length / 36));
+    const descLines = list.reduce((m, x) => ({ sl: Math.max(m.sl, lines(x.summary, 2)), dl: Math.max(m.dl, lines(x.desc, 4)) }), { sl: 0, dl: 0 });
     const rows = list
       .map(
         (x) => `<button type="button" class="osc-row${x === hover ? ' is-hot' : ''}${x.dim ? ' is-dim' : ''}" data-act="use" data-key="${esc(x.key)}">
@@ -1028,7 +1073,7 @@ export class Stage {
       `<div class="osc-band"></div><div class="osc-sub-in">
         <div class="osc-sub-head"><span>${esc(head)}</span><button type="button" class="osc-x" data-act="close" title="Fechar">✕</button></div>
         <div class="osc-rows">${rows || `<p class="osc-empty">${esc(EMPTY[this.openCat] ?? 'Nada aqui.')}</p>`}</div>
-        <div class="osc-desc">${this.#descHtml(hover)}</div>
+        <div class="osc-desc" style="--sl:${descLines.sl};--dl:${descLines.dl}">${this.#descHtml(hover)}</div>
       </div>`,
     );
   }
@@ -1086,7 +1131,8 @@ export class Stage {
         const mark = isTarget ? `<span class="osc-card-mark">${pick?.draw ? '◎ SORTEADO' : '▼ ALVO'}</span>` : '';
         if (FU.hasGuard(a)) cls.push('is-guard');
         // etiquetas empilhadas acima do card, sem se sobrepor (0.15.0): marcações → botão de encerrar → condições
-        const flags = [tab, t.done ? '<span class="osc-card-done">JÁ AGIU</span>' : '', mine ? '<span class="osc-card-you">VOCÊ</span>' : '', mark].filter(Boolean).join('');
+        const ko = r.hp.value <= 0 || c.isDefeated;
+        const flags = [tab, ko ? '<span class="osc-card-ko">CAÍDO</span>' : t.done ? '<span class="osc-card-done">JÁ AGIU</span>' : '', mine ? '<span class="osc-card-you">VOCÊ</span>' : '', mark].filter(Boolean).join('');
         const top = `<div class="osc-card-top">${flags ? `<div class="osc-card-flags">${flags}</div>` : ''}${endb ? `<div class="osc-card-endrow">${endb}</div>` : ''}${conds}</div>`;
         return `<button type="button" class="${cls.join(' ')}" data-act="card" data-id="${c.id}" data-actor="${a.id}">
           ${glow}${top}${FU.hasGuard(a) ? '<span class="osc-card-shield" aria-hidden="true"></span>' : ''}<div class="osc-band"></div>
@@ -1128,7 +1174,7 @@ export class Stage {
     const atk = FU.attacksOf(a);
     const rows = [];
     for (const it of atk) {
-      rows.push(`<button type="button" class="osc-grow is-attack" data-act="gmuse" data-cat="attack" data-key="${it.id}">▶ ATAQUE · ${esc(it.name)}</button>`);
+      rows.push(`<button type="button" class="osc-grow is-attack" data-act="gmuse" data-cat="attack" data-key="${it.id}"><b>▶ ATAQUE</b><span>${esc(it.name)}</span></button>`);
     }
     const cats = [
       ['skills', 'HABILIDADE', FU.skillsOf(a)],
@@ -1155,22 +1201,23 @@ export class Stage {
     }
     if (t.active) rows.push(`<button type="button" class="osc-grow is-end" data-act="end" data-id="${c.id}">ENCERRAR TURNO</button>`);
     else if (t.canStart) rows.push(`<button type="button" class="osc-grow is-start" data-act="start" data-id="${c.id}">INICIAR TURNO</button>`);
-    const turnTxt = t.total > 1 ? ` · TURNO ${Math.min(t.total, t.total - t.left + 1)}/${t.total}` : '';
+    const turnTxt = t.total > 1 ? `TURNO ${Math.min(t.total, t.total - t.left + 1)}/${t.total}` : '';
     e.gm.hidden = false;
     this.#set(
       e.gm,
       `<div class="osc-band"></div><div class="osc-gm-in">
-        <div class="osc-sub-head"><span>AÇÃO DA CRIATURA</span><button type="button" class="osc-x" data-act="gmclose" title="Fechar">✕</button></div>
-        <div class="osc-gm-name">${esc((c.token?.name ?? a.name).toUpperCase())}${esc(turnTxt)}</div>
+        <div class="osc-sub-head"><span>CRIATURA</span><button type="button" class="osc-x" data-act="gmclose" title="Fechar">✕</button></div>
+        <div class="osc-gm-name">${esc((c.token?.name ?? a.name).toUpperCase())}</div>${turnTxt ? `<div class="osc-gm-turn">${turnTxt}</div>` : ''}
         ${rows.join('')}
       </div>`,
     );
+    e.gm.dataset.tier = this.#tierOf(a); // filete na cor da patente
     this.#placeGm(c);
   }
 
   /** Painel da criatura ao lado do token (ou num lugar fixo, se não houver token na tela). */
   static #placeGm(c) {
-    // 18/12: o painel está na barra do mestre; a posição vem do CSS da zona 3
+    // a posição vem da barra do mestre (zona 3)
     void c;
     this.els.gm.style.left = this.els.gm.style.top = '';
   }
@@ -1236,9 +1283,10 @@ export class Stage {
       const pct = hp.max > 0 ? clamp((hp.value / hp.max) * 100, 0, 100) : 0;
       const img = x.c.token?.texture?.src && !x.hero ? x.c.token.texture.src : x.a.img;
       const nums = x.hero || game.user.isGM ? `<small>${hp.value}/${hp.max}</small>` : '';
-      return `<button type="button" class="osc-trow${on ? ' is-on' : ''}${x.hero ? ' is-ally' : ''}${ko ? ' is-ko' : ''}" data-act="toggle" data-key="${esc(this.#targetKey(x.a))}">
+      const tier = x.hero ? '' : ` data-tier="${this.#tierOf(x.a)}"`; // barra na cor da patente, igual à faixa do topo
+      return `<button type="button" class="osc-trow${on ? ' is-on' : ''}${x.hero ? ' is-ally' : ''}${ko ? ' is-ko' : ''}"${tier} data-act="toggle" data-key="${esc(this.#targetKey(x.a))}">
         <span class="osc-trow-mark">${on ? '◉' : '○'}</span><img src="${esc(img)}" alt="">
-        <span class="osc-trow-name">${esc((x.c.token?.name ?? x.a.name).toUpperCase())}<i style="--p:${pct.toFixed(1)}%"></i></span>${nums}</button>`;
+        <span class="osc-trow-name">${esc((x.c.token?.name ?? x.a.name).toUpperCase())}<i style="--p:${pct.toFixed(1)}%"></i></span><span class="osc-trow-ok">${on ? '✓' : ''}</span>${nums || '<small></small>'}</button>`;
     };
     const allies = cands.filter((x) => x.hero).map(row).join('');
     const foes = cands.filter((x) => !x.hero).map(row).join('');
@@ -1250,7 +1298,7 @@ export class Stage {
     this.#set(
       e.pick,
       `<div class="osc-band"></div><div class="osc-pick-in">
-        <div class="osc-pick-title">${esc(p.label.toUpperCase())} · ${title} <span class="${p.foesFirst ? 'osc-pink' : 'osc-cyan'}">${count}</span></div>
+        <div class="osc-pick-title"><span class="osc-pick-skill">${esc(p.label.toUpperCase())}</span> <span class="osc-pick-count">${title} ${count}</span></div>
         <div class="osc-pick-note">${esc(hint)}</div>
         <div class="osc-tlist">${chips}</div>
         <div class="osc-pick-btns">
@@ -1267,17 +1315,11 @@ export class Stage {
     const e = this.els;
     const p = this.picking;
     if (p?.gm) {
-      // mestre: logo abaixo do painel da criatura (o token continua à vista)
-      const gl = parseFloat(e.gm.style.left) || 450;
-      const gt = parseFloat(e.gm.style.top) || 150;
-      const gh = e.gm.hidden ? 0 : e.gm.offsetHeight;
-      let y = gt + gh + 18;
-      const H = e.stage.offsetHeight;
-      if (y + 230 > H - 150) y = Math.max(20, gt - 250);
-      e.pick.style.left = `${gl}px`;
-      e.pick.style.top = `${y}px`;
-      e.pick.style.bottom = 'auto';
+      // mestre: na mesma coluna, logo abaixo do painel da criatura
+      if (e.pick.parentElement !== Shell.slot()) Shell.slot().appendChild(e.pick);
+      e.pick.style.left = e.pick.style.top = e.pick.style.bottom = '';
     } else {
+      if (e.pick.parentElement !== e.grps.hero) e.grps.hero.appendChild(e.pick);
       e.pick.style.left = '';
       e.pick.style.top = '';
       e.pick.style.bottom = '';
@@ -1417,7 +1459,7 @@ export class Stage {
       const miss = (t) => t.result === 'miss';
       targets.forEach((t, i) => {
         const dst = this.#anchorOf(combat, t.uuid ? fromUuidSync(t.uuid) : null);
-        if (dst) setTimeout(() => this.#playFx(src, dst, { miss: miss(t), crit: !!check.critical }), i * 140);
+        if (dst) setTimeout(() => this.#playFx(src, dst, { miss: miss(t), crit: !!check.critical }), i * 140 / attackRate());
       });
     } catch (err) {
       warn('fx', err);
@@ -1436,23 +1478,24 @@ export class Stage {
     this.els.stage.appendChild(layer);
     const beam = layer.querySelector('.osc-fx-beam');
     const hit = layer.querySelector('.osc-fx-hit');
-    beam.animate(
+    const speed = attackRate();
+    const trail = beam.animate(
       [
         { clipPath: 'inset(0 100% 0 0)', opacity: 1 },
         { clipPath: 'inset(0 0 0 0)', opacity: 1, offset: 0.45 },
         { clipPath: 'inset(0 0 0 100%)', opacity: 0.2 },
       ],
-      { duration: 650, easing: 'cubic-bezier(.2,.7,.2,1)', fill: 'forwards' },
+      { duration: 650 / speed, easing: 'linear', fill: 'forwards' },
     );
-    hit.animate(
+    const impact = hit.animate(
       [
         { transform: 'translate(-50%,-50%) scale(.2)', opacity: 0 },
         { transform: 'translate(-50%,-50%) scale(1.1)', opacity: 1, offset: 0.35 },
         { transform: 'translate(-50%,-50%) scale(1.35)', opacity: 0 },
       ],
-      { duration: 775, delay: 290, easing: 'ease-out', fill: 'both' },
+      { duration: 775 / speed, delay: 290 / speed, easing: 'ease-out', fill: 'both' },
     );
-    setTimeout(() => layer.remove(), 1250);
+    Promise.allSettled([trail.finished, impact.finished]).then(() => layer.remove());
   }
 
   /* ---- dano por elemento: o FU avisa o tipo no evento de dano; quem aplicou repassa pelo socket ---- */
