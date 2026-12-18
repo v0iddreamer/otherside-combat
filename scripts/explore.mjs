@@ -14,6 +14,8 @@ import { MODULE_ID, esc, setting, isStreamUser } from './util.mjs';
 import { TERRAINS, DEFAULT_TERRAIN, DICE, THREAT, partyHeroes, travelMods, finalDie, hazardDamage } from './explore-travel.mjs';
 import { ideaTable, HAZARD_RULE, DISCOVERY_RULE } from './explore-tables.mjs';
 import { Bus } from './core/bus.mjs';
+import { Encounters, DUNGEON, diffForDie } from './features/encounters/encounter.mjs';
+import { TravelEvents } from './features/travel-events/travel-events.mjs';
 import { quiet } from './core/log.mjs';
 
 const FLAG = 'explore';
@@ -57,6 +59,7 @@ export const Explore = {
       scope: 'world', config: true, type: Boolean, default: true, onChange: () => this.refresh(true),
     });
     game.settings.register(MODULE_ID, 'exploreBattle', { scope: 'world', config: false, type: Object, default: {} });
+    Encounters.registerSettings();
     game.settings.register(MODULE_ID, 'exploreReturn', { scope: 'world', config: false, type: Object, default: {}, onChange: () => this.refresh() });
   },
 
@@ -66,6 +69,14 @@ export const Explore = {
     this.root.hidden = true;
     (stageRoot ?? document.body).appendChild(this.root);
     this.root.addEventListener('click', (ev) => this._onClick(ev));
+    // 0.24.0: campos do card de perigo/descoberta guardados ao mudar (o card é redesenhado com frequência)
+    this.root.addEventListener('change', (ev) => {
+      if (ev.target?.dataset?.te && this.event?.te) TravelEvents.read(this.root, this.event.te);
+    });
+    // resultado do teste em grupo do FU, para o card do perigo
+    Hooks.on('createChatMessage', (msg) => {
+      if (game.user.isGM && this.event?.te && TravelEvents.onMessage(this.event.te, msg)) this.refresh();
+    });
 
     for (const hook of ['getSceneContextOptions', 'getSceneDirectoryEntryContext', 'getSceneNavigationContext']) {
       Hooks.on(hook, (_app, options) => {
@@ -623,16 +634,27 @@ export const Explore = {
   async battleDialog() {
     const map = { ...(setting('exploreBattle') ?? {}) };
     const scenes = game.scenes.filter((s) => !s.getFlag(MODULE_ID, FLAG)?.on);
-    const rows = Object.entries(TERRAINS).map(([k, t]) => {
-      const o = scenes.map((s) => `<option value="${s.uuid}" ${map[k] === s.uuid ? 'selected' : ''}>${esc(s.name)}</option>`).join('');
-      return `<label>${esc(t.label)} <select name="${k}"><option value="">(a própria cena do mapa)</option>${o}</select></label>`;
-    }).join('');
+    // 0.24.0: uma cena de dia e outra de noite por terreno (e para masmorra); formato antigo = mesma nas duas
+    const cur = (k, when) => (typeof map[k] === 'string' ? map[k] : map[k]?.[when] ?? '');
+    const sel = (k, when) => {
+      const o = scenes.map((s) => `<option value="${s.uuid}" ${cur(k, when) === s.uuid ? 'selected' : ''}>${esc(s.name)}</option>`).join('');
+      return `<select name="${k}.${when}"><option value="">${when === 'day' ? '(a própria cena do mapa)' : '(a mesma do dia)'}</option>${o}</select>`;
+    };
+    const rows = Object.entries(this._places()).map(([k, l]) => `<div class="osc-xbattle-row"><b>${esc(l)}</b><label>Dia ${sel(k, 'day')}</label><label>Noite ${sel(k, 'night')}</label></div>`).join('');
     const res = await foundry.applications.api.DialogV2.wait({
       window: { title: 'Cena de batalha por terreno' },
-      content: `<div class="osc-exp-form"><p class="hint">Combate num hexágono sem cena própria abre a cena do terreno.</p>${rows}</div>`,
+      position: { width: 640 },
+      content: `<div class="osc-exp-form"><p class="hint">Combate num hexágono sem cena própria abre a cena do terreno. À noite (noite e madrugada) usa a cena da noite, se houver.</p>${rows}</div>`,
       buttons: [{ action: 'save', label: 'Salvar', default: true, callback: (_e, btn) => new foundry.applications.ux.FormDataExtended(btn.form).object }, { action: 'cancel', label: 'Cancelar', callback: () => null }],
     });
-    if (res) await game.settings.set(MODULE_ID, 'exploreBattle', res);
+    if (!res) return;
+    const out = {};
+    for (const k of Object.keys(this._places())) {
+      const day = String(res[`${k}.day`] ?? '');
+      const night = String(res[`${k}.night`] ?? '');
+      if (day || night) out[k] = { day, night };
+    }
+    await game.settings.set(MODULE_ID, 'exploreBattle', out);
   },
 
   /* ------------------------------------------------------------ voto e passo */
@@ -753,13 +775,19 @@ export const Explore = {
     const title = ct ? ct.name : roll?.kind === 'perigo' ? 'PERIGO!' : 'DESCOBERTA!';
     const top = ct ? (roll?.kind === 'perigo' ? 'PERIGO!' : 'VOCÊS ENCONTRARAM') : roll?.kind === 'perigo' ? `TESTE DE VIAGEM d${roll.die} → ${roll.total}` : `TESTE DE VIAGEM d${roll.die} → ${roll.total}`;
     const sub = ct ? TYPES[ct.type] : 'o mestre descreve o que acontece';
-    const canOpen = !!ct && (!!ct.ref || (ct.type === 'combate' && ct.actors?.length));
+    // 0.24.0: combate ligado sem fichas e sem cena = encontro gerado pelo terreno (o mestre confere antes)
+    const genFight = ct?.type === 'combate' && !ct.actors?.length && !ct.ref;
+    const canOpen = !!ct && !genFight && (!!ct.ref || (ct.type === 'combate' && ct.actors?.length));
     const ev = { t: 'xevent', s: canvas.scene.id, k, kind, title, top, sub, auto: canOpen ? Date.now() + AUTO_OPEN : 0, grimoire: roll?.grimoire ?? [] };
     // 0.23.7: sem conteúdo ligado, o mestre recebe uma sugestão das tabelas de perigo/descoberta (só ele vê)
     const idea = !ct && (kind === 'perigo' || kind === 'descoberta') ? await this._rollIdea(kind) : null;
-    this.event = { ...ev, ct, roll, canOpen, idea };
+    // 0.24.0: perigo e descoberta sem conteúdo ganham as ações do mestre (teste em grupo, dano, recompensa)
+    const te = !ct && (kind === 'perigo' || kind === 'descoberta') ? TravelEvents.fresh(kind, this.heroes()) : null;
+    if (te?.kind === 'descoberta') this._teTables = await TravelEvents.tables();
+    this.event = { ...ev, ct, roll, canOpen, idea, enc: null, te };
     Bus.emit(ev.t, ev);
     this._showEvent(ev);
+    if (genFight && game.user.isGM) await this._buildEnc();
     clearTimeout(this._autoTimer);
     if (canOpen) this._autoTimer = setTimeout(() => this.openScene(), AUTO_OPEN);
   },
@@ -799,9 +827,60 @@ export const Explore = {
     const i = this.event?.idea;
     if (!i || !game.user.isGM) return;
     this.event = { ...this.event, title: i.title, sub: i.text, idea: { ...i, shown: true } };
-    const { ct: _c, roll: _r, idea: _i, ...pub } = this.event;
+    const { ct: _c, roll: _r, idea: _i, enc: _n, te: _t, ...pub } = this.event;
     Bus.emit('xevent', pub);
     this.refresh();
+  },
+  async _teAction(a, b) {
+    const te = TravelEvents.read(this.root, this.event.te);
+    const heroes = this.heroes();
+    if (a === 'te-who') {
+      te.off = te.off.includes(b.dataset.v) ? te.off.filter((x) => x !== b.dataset.v) : [...te.off, b.dataset.v];
+      return this.refresh();
+    }
+    if (a === 'te-gc') {
+      await TravelEvents.groupCheck(te, heroes.find((h) => h.id === te.leader) ?? heroes[0]);
+      return this.refresh();
+    }
+    if (a === 'te-dmg') await TravelEvents.damage(te, heroes, Number(b.dataset.v) || 0);
+    else if (a === 'te-status') await TravelEvents.status(te, heroes);
+    else if (a === 'te-ip') await TravelEvents.ip(te, heroes);
+    else if (a === 'te-zenit') await TravelEvents.zenit(te, this.partyToken()?.actor, heroes);
+    else if (a === 'te-table') await TravelEvents.table(te);
+    else if (a === 'te-rest') {
+      await this.rest();
+      this.closeEvent();
+    }
+    return this.refresh();
+  },
+  _places() {
+    return { ...Object.fromEntries(Object.entries(TERRAINS).map(([k, t]) => [k, t.label])), [DUNGEON]: 'Masmorra' };
+  },
+  async _buildEnc(opts = {}) {
+    const e = this.event;
+    if (!e || !game.user.isGM) return;
+    const prev = e.enc;
+    const place = opts.place ?? prev?.place ?? (e.ct?.type === 'masmorra' ? DUNGEON : this.terrainOf(e.k));
+    const diff = opts.diff ?? prev?.diff ?? diffForDie(this.dieOf(e.k));
+    clearTimeout(this._autoTimer);
+    const enc = await Encounters.build({ place, night: this.clock().per >= 2, diff, heroes: this.heroes() });
+    if (this.event !== e && this.event?.k !== e.k) return;
+    this.event = { ...this.event, enc, auto: 0 };
+    this.refresh();
+  },
+  async _fightEnc() {
+    const e = this.event;
+    const enc = e?.enc;
+    if (!enc?.entries?.length || !game.user.isGM) return;
+    const actors = await Encounters.materialize(enc);
+    if (!actors.length) return ui.notifications.warn('Otherside: não consegui criar as criaturas do encontro.');
+    const { k, ct } = e;
+    this.closeEvent();
+    await game.settings.set(MODULE_ID, 'exploreReturn', { scene: canvas.scene.id, k });
+    if (ct && ct.once !== false) await this.setContent(k, { ...ct, done: true });
+    const log = [...this.state().log, { ...this._now(), txt: `Combate: ${[...new Set(enc.entries.map((x) => x.name))].join(', ')}` }].slice(-40);
+    await this.save({ log });
+    return this._startCombat({ type: 'combate', name: 'Encontro', actors, place: enc.place, night: enc.night }, null, k);
   },
   _showEvent(ev) {
     this.event = { ...(this.event ?? {}), ...ev };
@@ -855,7 +934,7 @@ export const Explore = {
   async _startCombat(ct, ref, k) {
     let scene = ref?.documentName === 'Scene' ? ref : null;
     if (!scene) {
-      const u = (setting('exploreBattle') ?? {})[this.terrainOf(k)];
+      const u = Encounters.battleScene(ct.place ?? this.terrainOf(k), ct.night ?? this.clock().per >= 2);
       scene = u ? await fromUuid(u).catch(() => null) : null;
     }
     scene ??= canvas.scene;
@@ -1000,7 +1079,7 @@ export const Explore = {
     if (a === 'hold' && gm) {
       clearTimeout(this._autoTimer);
       this.event = { ...this.event, auto: 0 };
-      Bus.emit('xevent', { ...this.event, ct: undefined, roll: undefined, idea: undefined });
+      Bus.emit('xevent', { ...this.event, ct: undefined, roll: undefined, idea: undefined, enc: undefined, te: undefined });
       return this.refresh();
     }
     if (a === 'close') return this.closeEvent(gm);
@@ -1012,6 +1091,12 @@ export const Explore = {
       });
     }
     if (a === 'idea-list' && gm) return this._pickIdea();
+    if ((a === 'enc-new' || a === 'enc-re') && gm) return this._buildEnc();
+    if (a === 'enc-diff' && gm) return this._buildEnc({ diff: b.dataset.v });
+    if (a === 'enc-place' && gm) return this._buildEnc({ place: this.event?.enc?.place === DUNGEON ? this.terrainOf(this.event.k) : DUNGEON });
+    if (a === 'enc-go' && gm) return this._fightEnc();
+    if (a.startsWith('te-') && gm && this.event?.te) return this._teAction(a, b);
+    if (a === 'pools' && gm) return Encounters.poolDialog(this.brush in TERRAINS ? this.brush : DEFAULT_TERRAIN, this._places());
     if (a === 'idea-show' && gm) return this._showIdea();
     if (a === 'back' && gm) return this.goBack();
   },
@@ -1103,6 +1188,9 @@ export const Explore = {
           <button class="osc-xb" data-x="close">FECHAR</button></div>` : ''}
         ${gm && this.event.ct?.note ? `<div class="osc-xev-note">${esc(this.event.ct.note)}</div>` : ''}
         ${gm && this.event.idea ? this._ideaHtml(this.event.idea) : ''}
+        ${gm && this.event.te ? TravelEvents.html(this.event.te, this.heroes(), this._teTables ?? []) : ''}
+        ${gm && this.event.enc ? Encounters.html(this.event.enc, TERRAINS[this.event.enc.place]?.label ?? 'Masmorra') : ''}
+        ${gm && !this.event.enc && (e.kind === 'perigo' || e.kind === 'combate') && !this.event.canOpen ? '<div class="osc-xev-btns"><button class="osc-xb" data-x="enc-new">GERAR COMBATE</button></div>' : ''}
       </div>`;
     }
     if ((this.event?.auto || this.countdown) && !this._ticking) {
@@ -1128,7 +1216,7 @@ export const Explore = {
           </div>
           <div class="osc-xpal">${Object.entries(TERRAINS).map(([k, t]) => `<button class="osc-xsw ${this.brush === k && this.tool === 'paint' ? 'on' : ''}" data-x="brush" data-v="${k}"><i style="background:#${t.color.toString(16).padStart(6, '0')}"></i>${esc(t.label)}<em>d${t.die}</em></button>`).join('')}</div>
           <div class="osc-xhint">${{ paint: 'Clique e arraste para pintar.', threat: 'Clique: sobe o dado do hexágono (d6 → d20 → automático).', content: 'Clique num hexágono para ligar combate, masmorra, NPC, assentamento ou local.', reveal: 'Clique: marca ou desmarca como visitado (revela).', party: 'Clique: põe o grupo ali (selecione o token antes, se ainda não foi definido).', off: 'Escolha uma ferramenta.' }[this.tool]}</div>
-          <div class="osc-xrow"><button class="osc-xb sm" data-x="battle">CENAS DE BATALHA</button><button class="osc-xb sm ${this.asPlayer ? 'on' : ''}" data-x="asplayer">VER COMO JOGADOR</button></div>
+          <div class="osc-xrow"><button class="osc-xb sm" data-x="battle">CENAS DE BATALHA</button><button class="osc-xb sm" data-x="pools">CRIATURAS</button><button class="osc-xb sm ${this.asPlayer ? 'on' : ''}" data-x="asplayer">VER COMO JOGADOR</button></div>
         </div>`
       : '';
 
