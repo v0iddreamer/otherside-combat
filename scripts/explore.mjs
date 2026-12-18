@@ -17,6 +17,8 @@ import { Bus } from './core/bus.mjs';
 import { Encounters, DUNGEON, diffForDie } from './features/encounters/encounter.mjs';
 import { TravelEvents } from './features/travel-events/travel-events.mjs';
 import { quiet } from './core/log.mjs';
+import { Settlements, levelOf } from './features/settlements/settlement.mjs';
+import { NpcGen, NPC_COUNT } from './features/npcs/npc-gen.mjs';
 
 const FLAG = 'explore';
 const HOUR = 3600;
@@ -60,6 +62,7 @@ export const Explore = {
     });
     game.settings.register(MODULE_ID, 'exploreBattle', { scope: 'world', config: false, type: Object, default: {} });
     Encounters.registerSettings();
+    NpcGen.registerSettings();
     game.settings.register(MODULE_ID, 'exploreReturn', { scope: 'world', config: false, type: Object, default: {}, onChange: () => this.refresh() });
   },
 
@@ -72,6 +75,17 @@ export const Explore = {
     // 0.24.0: campos do card de perigo/descoberta guardados ao mudar (o card é redesenhado com frequência)
     this.root.addEventListener('change', (ev) => {
       if (ev.target?.dataset?.te && this.event?.te) TravelEvents.read(this.root, this.event.te);
+    });
+    // 0.25.0: ficha arrastada para a lista de personagens do card
+    this.root.addEventListener('dragover', (ev) => {
+      if (ev.target.closest?.('[data-drop="npc"]')) ev.preventDefault();
+    });
+    this.root.addEventListener('drop', (ev) => {
+      if (!ev.target.closest?.('[data-drop="npc"]') || !game.user.isGM) return;
+      ev.preventDefault();
+      const TE = foundry.applications?.ux?.TextEditor?.implementation ?? globalThis.TextEditor;
+      const d = TE.getDragEventData(ev);
+      if (d?.uuid && d.type === 'Actor') this._dropNpc(d.uuid);
     });
     // resultado do teste em grupo do FU, para o card do perigo
     Hooks.on('createChatMessage', (msg) => {
@@ -278,11 +292,9 @@ export const Explore = {
   async setContent(k, data) {
     const j = await this.journal(canvas.scene, true);
     if (!j) return;
-    const all = foundry.utils.deepClone(j.getFlag(MODULE_ID, 'content') ?? {});
-    if (data) all[k] = data;
-    else delete all[k];
-    await j.unsetFlag(MODULE_ID, 'content');
-    await j.setFlag(MODULE_ID, 'content', all);
+    // 0.25.0: grava só a chave do hexágono (regra 3 da arquitetura: nunca apagar e regravar a flag inteira)
+    await j.update({ [`flags.${MODULE_ID}.content.-=${k}`]: null });
+    if (data) await j.update({ [`flags.${MODULE_ID}.content.${k}`]: data });
     this.refresh(true);
   },
 
@@ -588,6 +600,7 @@ export const Explore = {
       <p class="hint">Hexágono ${esc(k)} · ${esc(TERRAINS[this.terrainOf(k)]?.label)}. Arraste da barra lateral para os campos.</p>
       <label>Tipo <select name="type">${opts}</select></label>
       <label>Nome que os jogadores veem <input name="name" value="${esc(c.name)}" placeholder="Ruína de Vesper"></label>
+      <label>Nível do assentamento (só para Assentamento) <select name="level">${Settlements.LEVELS.map((l, i) => `<option value="${i}" ${i === levelOf(c) ? 'selected' : ''}>${i} · ${l.label}${l.inn ? ` (estalagem ${l.inn}z)` : ''}</option>`).join('')}</select></label>
       <label>Cena, diário ou ator ligado <input name="ref" value="${esc(c.ref)}" placeholder="arraste uma Cena, Diário ou Ator"></label>
       <label>Criaturas do combate (uma por linha) <textarea name="actors" rows="3" placeholder="arraste atores aqui">${esc((c.actors ?? []).join('\n'))}</textarea></label>
       <label>Nota só do mestre <textarea name="note" rows="2">${esc(c.note ?? '')}</textarea></label>
@@ -626,8 +639,10 @@ export const Explore = {
       ref: String(res.ref ?? '').trim(),
       actors: String(res.actors ?? '').split(/\s+/).map((s) => s.trim()).filter(Boolean),
       note: String(res.note ?? ''),
-      once: !!res.once,
+      once: res.type === 'assentamento' || res.type === 'npc' ? false : !!res.once,
       done: res.reset ? false : !!c.done,
+      level: Number(res.level ?? 2),
+      npcs: c.npcs,
     };
     await this.setContent(k, data);
   },
@@ -731,9 +746,16 @@ export const Explore = {
         ui.notifications.info(`Otherside: o grupo chegou à ${PERIODS[after.per].toLowerCase()}. Andar agora é marcha noturna; você pode subir a ameaça ou descansar.`);
       }
       // evento do hexágono
-      const ct = this.content(k);
-      if (ct && !ct.done) return this.openEvent(k, ct, roll);
+      let ct = this.content(k);
+      const place = ct?.type === 'assentamento' || ct?.type === 'npc';
+      if (ct && (!ct.done || place)) return this.openEvent(k, ct, roll);
       if (roll?.kind) return this.openEvent(k, null, roll);
+      // 0.25.0: hexágono pintado como Assentamento abre o card do lugar mesmo sem conteúdo ligado
+      if (!ct && this.terrainOf(k) === 'assentamento') {
+        ct = { type: 'assentamento', name: 'Assentamento', level: 2, ref: '', actors: [], note: '', once: false, done: false };
+        await this.setContent(k, ct);
+        return this.openEvent(k, ct, null);
+      }
     } finally {
       this._stepping = false;
     }
@@ -773,12 +795,16 @@ export const Explore = {
   async openEvent(k, ct, roll) {
     const kind = ct ? ct.type : roll?.kind;
     const title = ct ? ct.name : roll?.kind === 'perigo' ? 'PERIGO!' : 'DESCOBERTA!';
-    const top = ct ? (roll?.kind === 'perigo' ? 'PERIGO!' : 'VOCÊS ENCONTRARAM') : roll?.kind === 'perigo' ? `TESTE DE VIAGEM d${roll.die} → ${roll.total}` : `TESTE DE VIAGEM d${roll.die} → ${roll.total}`;
-    const sub = ct ? TYPES[ct.type] : 'o mestre descreve o que acontece';
+    const top = ct ? (roll?.kind === 'perigo' ? 'PERIGO!' : ct.type === 'assentamento' ? 'VOCÊS CHEGARAM A' : 'VOCÊS ENCONTRARAM') : roll?.kind === 'perigo' ? `TESTE DE VIAGEM d${roll.die} → ${roll.total}` : `TESTE DE VIAGEM d${roll.die} → ${roll.total}`;
+    let sub = ct ? TYPES[ct.type] : 'o mestre descreve o que acontece';
+    if (ct?.type === 'assentamento') sub = `Nível ${levelOf(ct)} · ${Settlements.LEVELS[levelOf(ct)].label}`;
     // 0.24.0: combate ligado sem fichas e sem cena = encontro gerado pelo terreno (o mestre confere antes)
     const genFight = ct?.type === 'combate' && !ct.actors?.length && !ct.ref;
     const canOpen = !!ct && !genFight && (!!ct.ref || (ct.type === 'combate' && ct.actors?.length));
-    const ev = { t: 'xevent', s: canvas.scene.id, k, kind, title, top, sub, auto: canOpen ? Date.now() + AUTO_OPEN : 0, grimoire: roll?.grimoire ?? [] };
+    // 0.25.0: assentamento e NPC não abrem a cena sozinhos (o card é o lugar)
+    const place = ct?.type === 'assentamento' || ct?.type === 'npc';
+    if (place && game.user.isGM) ct = await this._ensureNpcs(k, ct);
+    const ev = { t: 'xevent', s: canvas.scene.id, k, kind, title, top, sub, auto: canOpen && !place ? Date.now() + AUTO_OPEN : 0, grimoire: roll?.grimoire ?? [], pub: place ? this._pub(ct) : null };
     // 0.23.7: sem conteúdo ligado, o mestre recebe uma sugestão das tabelas de perigo/descoberta (só ele vê)
     const idea = !ct && (kind === 'perigo' || kind === 'descoberta') ? await this._rollIdea(kind) : null;
     // 0.24.0: perigo e descoberta sem conteúdo ganham as ações do mestre (teste em grupo, dano, recompensa)
@@ -789,7 +815,83 @@ export const Explore = {
     this._showEvent(ev);
     if (genFight && game.user.isGM) await this._buildEnc();
     clearTimeout(this._autoTimer);
-    if (canOpen) this._autoTimer = setTimeout(() => this.openScene(), AUTO_OPEN);
+    if (ev.auto) this._autoTimer = setTimeout(() => this.openScene(), AUTO_OPEN);
+  },
+
+  /* ------------------------------------------------------------ 0.25.0: lugar e personagens */
+  _pub(ct) {
+    return {
+      set: ct.type === 'assentamento' ? Settlements.pub(ct) : null,
+      npcs: (ct.npcs ?? []).filter((n) => n.known).map((n) => NpcGen.pub(n)),
+    };
+  },
+  async _ensureNpcs(k, ct) {
+    if (Array.isArray(ct.npcs)) return ct;
+    const lv = ct.type === 'assentamento' ? levelOf(ct) : 2;
+    const npcs = [];
+    for (const u of ct.actors ?? []) {
+      const n = await NpcGen.fromActor(u, lv);
+      if (n) npcs.push(n);
+    }
+    const want = ct.type === 'npc' ? 1 : NPC_COUNT[lv];
+    if (npcs.length < want) npcs.push(...(await NpcGen.many(lv, want - npcs.length)));
+    const out = { ...ct, npcs };
+    await this.setContent(k, out);
+    return out;
+  },
+  async _saveCt(ct) {
+    const e = this.event;
+    if (!e) return;
+    await this.setContent(e.k, ct);
+    const sub = ct.type === 'assentamento' ? `Nível ${levelOf(ct)} · ${Settlements.LEVELS[levelOf(ct)].label}` : this.event.sub;
+    this.event = { ...this.event, ct, sub, pub: this._pub(ct) };
+    Bus.emit('xevent', { ...this._bare(), pub: this.event.pub });
+    this.refresh();
+  },
+  _bare() {
+    return { ...this.event, ct: undefined, roll: undefined, idea: undefined, enc: undefined, te: undefined };
+  },
+  async _placeAction(a, b) {
+    const e = this.event;
+    const ct = e?.ct;
+    if (!ct) return;
+    const heroes = this.heroes();
+    const party = this.partyToken()?.actor;
+    const lv = ct.type === 'assentamento' ? levelOf(ct) : 2;
+    const npcs = [...(ct.npcs ?? [])];
+    const i = npcs.findIndex((n) => n.id === b.dataset.v);
+    if (a === 'set-lv') return this._saveCt({ ...ct, level: Math.max(0, Math.min(5, lv + Number(b.dataset.v))) });
+    if (a.startsWith('set-')) {
+      return Settlements.action(a, ct, party, heroes, async () => {
+        await this.rest();
+        this.refresh();
+      });
+    }
+    if (a === 'npc-add') return this._saveCt({ ...ct, npcs: [...npcs, await NpcGen.generate(lv)] });
+    if (a === 'npc-all') {
+      const out = [];
+      for (const n of npcs) out.push(await NpcGen.generate(lv, n));
+      return this._saveCt({ ...ct, npcs: out });
+    }
+    if (i < 0) return;
+    const n = npcs[i];
+    if (a === 'npc-known') npcs[i] = { ...n, known: !n.known };
+    else if (a === 'npc-fix') npcs[i] = { ...n, fixed: !n.fixed };
+    else if (a === 'npc-re') npcs[i] = await NpcGen.generate(lv, { ...n, fixed: false }).then((x) => ({ ...x, fixed: n.fixed && !!n.actor }));
+    else if (a === 'npc-del') npcs.splice(i, 1);
+    else if (a === 'npc-sheet') return (await fromUuid(n.actor).catch(() => null))?.sheet?.render(true);
+    if (a === 'npc-known' && !n.known) await this._log(`Conheceram ${n.name} (${n.role})`);
+    return this._saveCt({ ...ct, npcs });
+  },
+  async _dropNpc(uuid) {
+    const ct = this.event?.ct;
+    if (!ct || !game.user.isGM) return;
+    const n = await NpcGen.fromActor(uuid, ct.type === 'assentamento' ? levelOf(ct) : 2);
+    if (!n) return ui.notifications.warn('Otherside: arraste uma ficha de ator.');
+    return this._saveCt({ ...ct, npcs: [...(ct.npcs ?? []), n] });
+  },
+  async _log(txt) {
+    await this.save({ log: [...this.state().log, { ...this._now(), txt }].slice(-40) });
   },
   async _rollIdea(kind, n = null) {
     const rows = ideaTable(kind);
@@ -1079,7 +1181,7 @@ export const Explore = {
     if (a === 'hold' && gm) {
       clearTimeout(this._autoTimer);
       this.event = { ...this.event, auto: 0 };
-      Bus.emit('xevent', { ...this.event, ct: undefined, roll: undefined, idea: undefined, enc: undefined, te: undefined });
+      Bus.emit('xevent', this._bare());
       return this.refresh();
     }
     if (a === 'close') return this.closeEvent(gm);
@@ -1096,6 +1198,7 @@ export const Explore = {
     if (a === 'enc-place' && gm) return this._buildEnc({ place: this.event?.enc?.place === DUNGEON ? this.terrainOf(this.event.k) : DUNGEON });
     if (a === 'enc-go' && gm) return this._fightEnc();
     if (a.startsWith('te-') && gm && this.event?.te) return this._teAction(a, b);
+    if ((a.startsWith('set-') || a.startsWith('npc-')) && gm && this.event?.ct) return this._placeAction(a, b);
     if (a === 'pools' && gm) return Encounters.poolDialog(this.brush in TERRAINS ? this.brush : DEFAULT_TERRAIN, this._places());
     if (a === 'idea-show' && gm) return this._showIdea();
     if (a === 'back' && gm) return this.goBack();
@@ -1187,6 +1290,9 @@ export const Explore = {
           ${this.event.roll?.cartoOk ? '<button class="osc-xb" data-x="carto">CARTOGRAFIA: ROLAR DE NOVO</button>' : ''}
           <button class="osc-xb" data-x="close">FECHAR</button></div>` : ''}
         ${gm && this.event.ct?.note ? `<div class="osc-xev-note">${esc(this.event.ct.note)}</div>` : ''}
+        ${gm && this.event.ct?.type === 'assentamento' ? Settlements.gmHtml(this.event.ct, this.partyToken()?.actor, this.heroes()) : ''}
+        ${gm && (this.event.ct?.type === 'assentamento' || this.event.ct?.type === 'npc') ? NpcGen.gmHtml(this.event.ct.npcs) : ''}
+        ${!gm && e.pub ? `${Settlements.pubHtml(e.pub.set)}${NpcGen.pubHtml(e.pub.npcs)}` : ''}
         ${gm && this.event.idea ? this._ideaHtml(this.event.idea) : ''}
         ${gm && this.event.te ? TravelEvents.html(this.event.te, this.heroes(), this._teTables ?? []) : ''}
         ${gm && this.event.enc ? Encounters.html(this.event.enc, TERRAINS[this.event.enc.place]?.label ?? 'Masmorra') : ''}

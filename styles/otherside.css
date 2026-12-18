@@ -1700,3 +1700,21 @@ body.osc-stream-user .osc-stream-exit { display: none !important; }
 #osc-root .osc-xte-res.pass { color: #c6ff3d; }
 #osc-root .osc-xte-res.fail { color: var(--accent); }
 #osc-root .osc-xev { max-height: calc(100% - 90px); overflow-y: auto; }
+
+/* 0.25.0 — assentamento e personagens no card do hexágono (estética final fica para a passada de arte) */
+#osc-root .osc-xset, #osc-root .osc-xnpcs { margin: 10px 12px 0; padding: 8px 10px 4px; border: 1px solid var(--edge); background: rgba(0,0,0,.4); text-align: left; }
+#osc-root .osc-xset-lv { display: flex; align-items: center; justify-content: center; gap: 10px; font-family: var(--f-title); font-size: 20px; color: var(--gold); }
+#osc-root .osc-xset.pub { text-align: center; font-size: 13px; }
+#osc-root .osc-xnpc { display: flex; gap: 8px; align-items: flex-start; padding: 6px 0; border-top: 1px solid rgba(255,255,255,.08); font-size: 13px; }
+#osc-root .osc-xnpc:first-of-type { border-top: 0; }
+#osc-root .osc-xnpc img { width: 44px; height: 44px; object-fit: cover; flex: none; border: 1px solid var(--edge); background: #000; }
+#osc-root .osc-xnpc-t { flex: 1; min-width: 0; }
+#osc-root .osc-xnpc-t b { font-size: 15px; }
+#osc-root .osc-xnpc-s { color: #b07cff; font-size: 12px; margin-top: 2px; }
+#osc-root .osc-xnpc-b { display: flex; flex-wrap: wrap; gap: 3px; justify-content: flex-end; max-width: 150px; }
+#osc-root .osc-xnpc i.att-friendly { color: #c6ff3d; }
+#osc-root .osc-xnpc i.att-wary { color: var(--gold); }
+#osc-root .osc-xnpc i.att-hostile { color: #ff5a5a; }
+#osc-root .osc-xnpc.known img { box-shadow: 0 0 0 2px var(--accent); }
+#osc-root .osc-xnpcs[data-drop] { outline: 1px dashed transparent; }
+#osc-root .osc-xnpcs[data-drop]:hover { outline-color: rgba(255,255,255,.25); }
