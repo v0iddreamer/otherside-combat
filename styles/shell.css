@@ -173,3 +173,14 @@
 @media (prefers-reduced-motion: reduce) {
   #osc-root .osc-sb, #osc-root .osc-tab { transition: none; }
 }
+
+/* botões antigos (.osc-xb) dentro das zonas seguem a mesma regra da casca */
+#osc-root :is(.osc-z2, .osc-z4) .osc-xb {
+  font-size: var(--fs-1); min-height: 0; padding: 4px 12px; border: 2px solid var(--edge, #22f0ff); background: rgba(7, 4, 14, .85);
+  transform: skewX(var(--skew-act)); clip-path: var(--frame-clip); box-shadow: none; transition: background var(--t-color), color var(--t-color);
+}
+#osc-root :is(.osc-z2, .osc-z4) .osc-xb:hover { background: color-mix(in srgb, var(--accent) 22%, rgba(7, 4, 14, .85)); box-shadow: none; }
+#osc-root :is(.osc-z2, .osc-z4) .osc-xb.hot { border-width: 3px; border-color: var(--accent); color: var(--accent); background: rgba(7, 4, 14, .85); box-shadow: none; }
+#osc-root :is(.osc-z2, .osc-z4) .osc-xb.hot:hover { background: var(--accent); color: #07040e; }
+#osc-root :is(.osc-z2, .osc-z4) .osc-xb.on { background: var(--accent); border-color: var(--accent); color: #07040e; box-shadow: none; }
+#osc-root :is(.osc-z2, .osc-z4) .osc-xb.sm { font-size: var(--fs-1); padding: 2px 10px; }
