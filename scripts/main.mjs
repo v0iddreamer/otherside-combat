@@ -12,12 +12,14 @@ import { registerBroadcastSettings, initBroadcast } from './broadcast.mjs';
 import { shareGmPersonal } from './personal.mjs';
 import { initFoeIdle, updateFoeIdle } from './foe-idle.mjs';
 import { Explore } from './explore.mjs';
+import { Interlude } from './features/interlude/interlude.mjs';
 import { diagnose, quickCheck } from './core/diagnostics.mjs';
 import { wrap, missing } from './core/patches.mjs';
 import { quiet } from './core/log.mjs';
 
 Hooks.once('init', () => {
   Explore.registerSettings();
+  Interlude.registerSettings();
   registerSettings(() => {
     Stage.refresh();
     updateFoeIdle();
@@ -77,6 +79,7 @@ Hooks.once('ready', () => {
   shareGmPersonal();
   initFoeIdle();
   Explore.init(Stage.root);
+  Interlude.init(Stage.root);
   bindUiSounds(Stage.root);
   quickCheck();
   game.modules.get(MODULE_ID).api = {

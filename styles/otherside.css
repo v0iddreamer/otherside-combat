@@ -1740,3 +1740,32 @@ body.osc-stream-user .osc-stream-exit { display: none !important; }
 #osc-root .osc-xclk.full .osc-xclk-n { color: #ff5a5a; }
 #osc-root .osc-xclk.full .osc-xclk-s i { animation: osc-xclk-full 1s ease-in-out infinite alternate; }
 @keyframes osc-xclk-full { to { background: #ff5a5a; box-shadow: 0 0 10px #ff5a5a; } }
+
+/* 0.27.0 — Interlúdio (estética final fica para a passada de arte) */
+#osc-root .osc-il { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
+#osc-root .osc-il-panel { pointer-events: auto; position: absolute; left: 50%; top: 70px; transform: translateX(-50%); width: 780px; max-height: calc(100% - 150px); overflow-y: auto; background: var(--panel-a); border: 2px solid var(--edge); box-shadow: 0 0 0 3px #59d8ff, 0 0 24px #59d8ff; padding-bottom: 10px; color: var(--ink, #fff); font-family: var(--f-text); }
+#osc-root .osc-il-heroes { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin: 10px 12px; }
+#osc-root .osc-il-hero { width: 170px; padding: 6px; border: 1px solid var(--edge); background: rgba(0,0,0,.4); font-size: 13px; text-align: center; }
+#osc-root .osc-il-hero img { width: 72px; height: 72px; object-fit: cover; display: block; margin: 0 auto 4px; border: 1px solid var(--edge); }
+#osc-root .osc-il-bar { position: relative; height: 12px; margin-top: 3px; background: rgba(0,0,0,.6); border: 1px solid rgba(255,255,255,.15); }
+#osc-root .osc-il-bar i { position: absolute; inset: 0 auto 0 0; transition: width .8s ease-out; }
+#osc-root .osc-il-bar.hp i { background: var(--life, #ff4f9a); }
+#osc-root .osc-il-bar.mp i { background: var(--mana, #4fb4ff); }
+#osc-root .osc-il-bar.ip i { background: #c6ff3d; }
+#osc-root .osc-il-bar span { position: relative; font-size: 10px; line-height: 12px; }
+#osc-root .osc-il-tags { display: flex; gap: 4px; justify-content: center; margin-top: 5px; }
+#osc-root .osc-il-tags em { font-style: normal; font-size: 11px; padding: 1px 5px; border: 1px solid var(--edge); color: var(--muted); }
+#osc-root .osc-il-tags em.ok { color: #c6ff3d; border-color: #c6ff3d; }
+#osc-root .osc-il-camp { margin-top: 4px; font-size: 12px; color: var(--gold); }
+#osc-root .osc-il-own, #osc-root .osc-il-gm { margin: 8px 12px 0; padding: 8px 10px; border: 1px solid var(--edge); background: rgba(0,0,0,.4); text-align: left; }
+#osc-root .osc-il-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; font-size: 13px; }
+#osc-root .osc-il-row input[name="name"], #osc-root .osc-il-row input[name="focus"] { flex: 1; min-width: 160px; }
+#osc-root .osc-il-hint { font-size: 11px; color: var(--muted); margin-top: 3px; }
+#osc-root .osc-il-done { font-size: 13px; color: #c6ff3d; margin-top: 6px; }
+#osc-root .osc-il-gm [data-box="exp"] { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+#osc-root .osc-il-gm [data-box="exp"] input { width: 54px; }
+#osc-root .osc-il-focus { pointer-events: auto; position: absolute; left: 40px; right: 40px; bottom: 30px; display: flex; align-items: flex-end; gap: 0; animation: osc-xev-in .5s ease-out; }
+#osc-root .osc-il-focus img { width: 300px; height: 300px; object-fit: cover; border: 2px solid var(--edge); box-shadow: 0 0 20px var(--accent); background: #000; }
+#osc-root .osc-il-say { flex: 1; margin-left: -10px; padding: 14px 18px; background: var(--panel-a); border: 2px solid var(--edge); box-shadow: 0 0 0 3px var(--accent); }
+#osc-root .osc-il-say b { font-family: var(--f-title); font-size: 30px; color: var(--gold); }
+#osc-root .osc-il-say p { font-size: 22px; margin: 6px 0; }
