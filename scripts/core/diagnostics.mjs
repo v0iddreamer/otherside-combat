@@ -68,12 +68,14 @@ function checks() {
     ['Fabula Ultima', 'CheckConfiguration → setDefaultTargets', () => fn(configurer, 'setDefaultTargets') && fn(configurer, 'setTargets'), ERR],
     ['Fabula Ultima', 'ActionHandler (Guarda, Estudar…)', () => fn(fu, 'ActionHandler'), ERR],
     ['Fabula Ultima', 'Checks.attributeCheck (teste para todos)', () => fn(fu?.Checks, 'attributeCheck'), WARN],
+    ['Fabula Ultima', 'NPC com função e patente (gerador escala o nível)', () => { const f = CONFIG.Actor?.dataModels?.npc?.schema?.fields; return !f || (!!f.role && !!f.rank && !!f.level); }, WARN],
     // remendos do próprio Otherside: conferem que foram aplicados
     ['Remendos', 'facção: herói sem token é do grupo', () => !!getter(protoOf(Combatant), 'faction')?._osc, ERR],
     ['Remendos', 'alvos sem token (setDefaultTargets)', () => !!configurer?.setDefaultTargets?._osc, ERR],
     ['Remendos', 'números do Foundry escondidos', () => !canvas?.ready || !!Object.getPrototypeOf(canvas.interface)?.createScrollingText?._osc, WARN],
     // opcionais
     ['Azure', 'fu-azure-compendia ativo', () => azureOn, WARN],
+    ['Azure', 'pacote de adversários (gerador de encontros)', () => !azureOn || !!game.packs.get('fu-azure-compendia.adversaries'), WARN],
     ['Azure', 'Sequencer ativo', () => seqOn, opt(azureOn)],
     ['Azure', 'Sequencer carregado (Sequence)', () => !seqOn || typeof Sequence !== 'undefined', opt(azureOn)],
     ['Azure', 'ponte instalada no Hooks.callAll', () => !(azureOn && seqOn) || !!H.callAll?.__osc, opt(azureOn && seqOn)],

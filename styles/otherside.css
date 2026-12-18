@@ -1671,3 +1671,32 @@ body.osc-stream-user .osc-stream-exit { display: none !important; }
 .osc-xidea-pick { display: block; text-align: left; height: auto; line-height: 1.25; padding: 5px 8px; white-space: normal; }
 .osc-xidea-pick b { display: inline-block; min-width: 22px; }
 .osc-xidea-pick span { display: block; font-size: 12px; opacity: .8; font-weight: normal; }
+/* 0.24.0: gerador de encontros no card do mapa */
+#osc-root .osc-xenc { margin: 10px 12px 0; padding: 8px 10px 2px; border: 1px solid var(--accent); background: rgba(0,0,0,.4); text-align: left; }
+#osc-root .osc-xenc .osc-xk { color: var(--accent); }
+#osc-root .osc-xenc-meta { font-size: 12px; color: var(--muted); margin-top: 4px; }
+#osc-root .osc-xenc-list { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; max-height: 210px; overflow-y: auto; }
+#osc-root .osc-xenc-row { display: flex; align-items: center; gap: 8px; }
+#osc-root .osc-xenc-row img { width: 36px; height: 36px; object-fit: cover; border: 1px solid var(--faded); flex: none; }
+#osc-root .osc-xenc-row b { display: block; font-size: 14px; line-height: 1.1; }
+#osc-root .osc-xenc-row span { font-family: var(--f-px); font-size: 14px; color: var(--muted); }
+#osc-root .osc-xenc-row em { display: block; font-style: normal; font-size: 11px; color: var(--gold); }
+#osc-root .osc-xenc-empty { font-size: 13px; color: var(--muted); padding: 6px 0; }
+.osc-xpool { display: flex; flex-direction: column; gap: 2px; max-height: 45vh; overflow-y: auto; }
+.osc-xpool-row img { width: 24px; height: 24px; object-fit: cover; }
+.osc-xpool-row small { opacity: .7; margin-left: auto; }
+.osc-xbattle-row { display: grid; grid-template-columns: 110px 1fr 1fr; gap: 6px; align-items: center; }
+.osc-xbattle-row label { flex-direction: row !important; align-items: center; gap: 4px !important; font-weight: normal !important; }
+.osc-xbattle-row select { min-width: 0; flex: 1; }
+/* 0.24.0: perigo e descoberta no card do mapa */
+#osc-root .osc-xte { margin: 10px 12px 0; padding: 8px 10px 4px; border: 1px solid var(--edge); background: rgba(0,0,0,.4); text-align: left; }
+#osc-root .osc-xte-line { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-top: 6px; }
+#osc-root .osc-xte-line > span, #osc-root .osc-xte-k { font-size: 12px; color: var(--muted); }
+#osc-root .osc-xte-k { margin-top: 6px; }
+#osc-root .osc-xte select, #osc-root .osc-xte input { height: 24px; font-size: 12px; background: #0008; color: var(--ink); border: 1px solid var(--faded); max-width: 170px; }
+#osc-root .osc-xte input[type="number"] { width: 64px; }
+#osc-root .osc-xte-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+#osc-root .osc-xte-res { margin-top: 6px; font-family: var(--f-px); font-size: 16px; color: var(--gold); }
+#osc-root .osc-xte-res.pass { color: #c6ff3d; }
+#osc-root .osc-xte-res.fail { color: var(--accent); }
+#osc-root .osc-xev { max-height: calc(100% - 90px); overflow-y: auto; }

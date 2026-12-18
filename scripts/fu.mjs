@@ -449,3 +449,137 @@ export function artOf(actor, combatant = null) {
     'icons/svg/mystery-man.svg'
   );
 }
+
+/* ------------------------------------------------------------------ */
+/* NPCs para o gerador de encontros                                    */
+/* ------------------------------------------------------------------ */
+
+const numOr = (v, d) => (v !== null && v !== '' && Number.isFinite(Number(v)) ? Number(v) : d);
+
+/** Campos do índice de compêndio que o gerador precisa (evita carregar fichas inteiras). */
+export const NPC_INDEX_FIELDS = [
+  'system.level.value', 'system.rank.value', 'system.rank.replacedSoldiers',
+  'system.role.value', 'system.species.value', 'system.villain.value',
+];
+
+/**
+ * Perfil de um NPC (ficha ou entrada de índice). soldiers = quantos soldados ele vale
+ * (LB p.294-295: elite = 2, campeão = quantos substitui), que é também o número de turnos dele por rodada.
+ */
+export function npcProfile(doc) {
+  const s = doc?.system ?? {};
+  const rank = s.rank?.value ?? 'soldier';
+  const soldiers = rank === 'soldier' ? 1 : rank === 'elite' ? 2 : rank === 'champion' ? Math.max(1, numOr(s.rank?.replacedSoldiers, 1)) : 0;
+  return {
+    level: numOr(s.level?.value, 5),
+    rank,
+    soldiers,
+    role: s.role?.value ?? 'custom',
+    species: s.species?.value ?? '',
+    villain: s.villain?.value || '',
+  };
+}
+
+/** A ficha recalcula sozinha ao mudar de nível? (projectfu: só com função diferente de "custom"). */
+export const npcScales = (p) => !!p?.role && p.role !== 'custom';
+
+/** Nível de personagem de um herói. */
+export const heroLevel = (actor) => numOr(actor?.system?.level?.value, 1);
+
+/**
+ * Muda o nível de um NPC. O projectfu (hook preUpdateActor do NpcDataModel) recalcula pela função:
+ * atributos (degraus 20/40/60), precisão e magia (+1 a cada 10), dano (+5 a cada 20); PV e PM saem
+ * do nível. Bestiário p.80-81: são as mesmas mudanças da tabela de ajuste de nível.
+ */
+export async function setNpcLevel(actor, level) {
+  if (!actor || numOr(actor.system?.level?.value, 0) === level) return;
+  await actor.update({ 'system.level.value': level });
+}
+
+/* ------------------------------------------------------------------ */
+/* Perigos e descobertas da Viagem                                      */
+/* ------------------------------------------------------------------ */
+
+export const DMG_TYPES_PT = { physical: 'físico', air: 'ar', bolt: 'raio', dark: 'trevas', earth: 'terra', fire: 'fogo', ice: 'gelo', light: 'luz', poison: 'veneno' };
+export const HAZARD_STATUS = { dazed: 'Confuso', shaken: 'Abalado', slow: 'Lento', weak: 'Fraco', enraged: 'Furioso', poisoned: 'Envenenado' };
+
+/**
+ * Dano de perigo num herói, com Afinidade (LB: vulnerável ×2, resistente ½, imune 0, absorção cura).
+ * Devolve { hp, loss } (loss < 0 = cura por absorção).
+ */
+export async function applyHazardDamage(actor, amount, type) {
+  const hp = actor?.system?.resources?.hp;
+  if (!hp) return null;
+  const aff = numOr(actor.system?.affinities?.[type]?.current, 0);
+  let loss = amount;
+  if (aff === -1) loss = amount * 2;
+  else if (aff === 1) loss = Math.floor(amount / 2);
+  else if (aff === 2) loss = 0;
+  else if (aff === 3) loss = -amount;
+  const max = numOr(hp.max, hp.value);
+  const value = Math.max(0, Math.min(max, numOr(hp.value, 0) - loss));
+  await actor.update({ 'system.resources.hp.value': value });
+  return { hp: value, loss, aff };
+}
+
+/** Condição (status do FU) num ator. */
+export async function applyStatus(actor, id) {
+  if (!actor?.toggleStatusEffect) return false;
+  if (actor.statuses?.has?.(id)) return true;
+  await actor.toggleStatusEffect(id, { active: true });
+  return true;
+}
+
+/** Perde Pontos de Inventário (não passa de 0). */
+export async function loseIP(actor, n) {
+  const ip = actor?.system?.resources?.ip;
+  if (!ip) return null;
+  const value = Math.max(0, numOr(ip.value, 0) - n);
+  await actor.update({ 'system.resources.ip.value': value });
+  return value;
+}
+
+/** Soma zênites no fundo do grupo (ator party) ou, sem ele, divide entre os heróis. */
+export async function addZenit(party, heroes, amount) {
+  if (party?.system?.resources?.zenit) {
+    await party.update({ 'system.resources.zenit.value': numOr(party.system.resources.zenit.value, 0) + amount });
+    return [party.name];
+  }
+  const each = Math.floor(amount / Math.max(1, heroes.length));
+  for (const h of heroes) {
+    if (h.system?.resources?.zenit) await h.update({ 'system.resources.zenit.value': numOr(h.system.resources.zenit.value, 0) + each });
+  }
+  return heroes.map((h) => h.name);
+}
+
+/** Abre o teste em grupo do próprio FU (líder + apoios no chat, Laços). */
+export function promptGroupCheck(leader) {
+  Hooks.callAll('promptGroupCheckCalled', leader);
+}
+
+/**
+ * Resultado de um teste vindo do chat (flag projectfu.Check). Sucesso: crítico, ou total ≥ dificuldade
+ * sem falha crítica (LB). Devolve null se a mensagem não é um teste.
+ */
+export function checkOutcome(msg) {
+  const c = msg?.getFlag?.('projectfu', 'Check');
+  if (!c) return null;
+  const diff = numOr(c.additionalData?.difficulty, 0);
+  const total = numOr(c.result, 0);
+  const pass = c.critical ? true : c.fumble ? false : diff ? total >= diff : null;
+  return { type: c.type, actorUuid: c.actorUuid, total, diff, pass, critical: !!c.critical, fumble: !!c.fumble };
+}
+
+/** Recompensa média por sessão e valor máximo de item (LB p.264). */
+export function rewardGuide(level, nPC) {
+  const rows = [
+    [40, null, [2000, 3000, 4000]],
+    [30, 2000, [1600, 2400, 3200]],
+    [20, 1500, [1000, 1500, 2000]],
+    [10, 1000, [800, 1200, 1800]],
+    [0, 500, [500, 750, 1000]],
+  ];
+  const r = rows.find(([min]) => level >= min) ?? rows[rows.length - 1];
+  const avg = r[2][Math.min(2, Math.max(0, nPC - 2))];
+  return { avg, maxItem: r[1] };
+}
