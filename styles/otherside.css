@@ -1718,3 +1718,25 @@ body.osc-stream-user .osc-stream-exit { display: none !important; }
 #osc-root .osc-xnpc.known img { box-shadow: 0 0 0 2px var(--accent); }
 #osc-root .osc-xnpcs[data-drop] { outline: 1px dashed transparent; }
 #osc-root .osc-xnpcs[data-drop]:hover { outline-color: rgba(255,255,255,.25); }
+
+/* 0.26.0 — masmorra por cenas (estética final fica para a passada de arte) */
+#osc-root .osc-xev.osc-xev-dg { width: 600px; padding-bottom: 10px; }
+#osc-root .osc-xdg { text-align: center; }
+#osc-root .osc-xdg-strip { display: flex; align-items: center; justify-content: center; gap: 4px; margin: 6px 12px 8px; flex-wrap: wrap; }
+#osc-root .osc-xdg-strip b { color: var(--muted); font-weight: normal; }
+#osc-root .osc-xdg-room { width: 30px; height: 30px; display: grid; place-items: center; border: 1px solid var(--edge); background: rgba(0,0,0,.5); font-size: 15px; }
+#osc-root .osc-xdg-room.hid { color: var(--muted); border-style: dashed; }
+#osc-root .osc-xdg-room.done { opacity: .55; }
+#osc-root .osc-xdg-room.cur { border-color: var(--accent); box-shadow: 0 0 10px var(--accent); opacity: 1; }
+#osc-root .osc-xdg-room.k-foco { color: var(--gold); }
+#osc-root .osc-xdg-cur { margin: 0 12px; padding: 8px 10px; border: 1px solid var(--edge); background: rgba(0,0,0,.4); text-align: left; }
+#osc-root .osc-xdg-note { display: flex; gap: 6px; align-items: center; margin-top: 6px; font-size: 12px; color: #b07cff; }
+#osc-root .osc-xdg-note input { flex: 1; }
+#osc-root .osc-xclk { display: flex; align-items: center; gap: 8px; margin: 4px 12px; font-size: 13px; text-align: left; }
+#osc-root .osc-xclk-n { flex: 0 0 170px; }
+#osc-root .osc-xclk-s { display: flex; gap: 3px; flex: 1; }
+#osc-root .osc-xclk-s i { flex: 1; height: 10px; border: 1px solid var(--edge); background: rgba(0,0,0,.5); transform: skewX(-12deg); }
+#osc-root .osc-xclk-s i.on { background: var(--accent); box-shadow: 0 0 6px var(--accent); }
+#osc-root .osc-xclk.full .osc-xclk-n { color: #ff5a5a; }
+#osc-root .osc-xclk.full .osc-xclk-s i { animation: osc-xclk-full 1s ease-in-out infinite alternate; }
+@keyframes osc-xclk-full { to { background: #ff5a5a; box-shadow: 0 0 10px #ff5a5a; } }
