@@ -583,3 +583,58 @@ export function rewardGuide(level, nPC) {
   const avg = r[2][Math.min(2, Math.max(0, nPC - 2))];
   return { avg, maxItem: r[1] };
 }
+
+/* ------------------------------------------------------------ 0.25.0: assentamentos e descanso */
+
+/** Zênites disponíveis: fundo do grupo (ator party) ou soma dos heróis. */
+export function zenitOf(party, heroes) {
+  if (party?.system?.resources?.zenit) return numOr(party.system.resources.zenit.value, 0);
+  return heroes.reduce((s, h) => s + numOr(h.system?.resources?.zenit?.value, 0), 0);
+}
+
+/**
+ * Paga zênites: do fundo do grupo ou, sem ele, cada herói paga a parte dele (perHero[id]).
+ * Devolve false (sem cobrar nada) se não houver dinheiro bastante.
+ */
+export async function spendZenit(party, heroes, total, perHero = null) {
+  if (total <= 0) return true;
+  if (party?.system?.resources?.zenit) {
+    const have = numOr(party.system.resources.zenit.value, 0);
+    if (have < total) return false;
+    await party.update({ 'system.resources.zenit.value': have - total });
+    return true;
+  }
+  const share = perHero ?? Object.fromEntries(heroes.map((h) => [h.id, Math.ceil(total / Math.max(1, heroes.length))]));
+  if (heroes.some((h) => numOr(h.system?.resources?.zenit?.value, 0) < (share[h.id] ?? 0))) return false;
+  for (const h of heroes) {
+    const n = share[h.id] ?? 0;
+    if (n > 0) await h.update({ 'system.resources.zenit.value': numOr(h.system.resources.zenit.value, 0) - n });
+  }
+  return true;
+}
+
+/** Descanso do LB p.90: PV e PM cheios e sem condições. PI não volta (LB p.105). */
+export async function restHero(actor) {
+  if (!actor) return;
+  if (typeof actor.rest === 'function') await actor.rest(false);
+  else {
+    const r = actor.system?.resources ?? {};
+    await actor.update({ 'system.resources.hp.value': r.hp?.max, 'system.resources.mp.value': r.mp?.max });
+  }
+  for (const id of Object.keys(HAZARD_STATUS)) {
+    if (actor.statuses?.has?.(id)) await actor.toggleStatusEffect(id, { active: false });
+  }
+}
+
+/** Recarga de PI comprada (10z por ponto, LB p.105 e 125). Devolve quantos pontos cabem. */
+export function ipRoom(actor) {
+  const ip = actor?.system?.resources?.ip;
+  return ip ? Math.max(0, numOr(ip.max, 0) - numOr(ip.value, 0)) : 0;
+}
+export async function gainIP(actor, n) {
+  const ip = actor?.system?.resources?.ip;
+  if (!ip || n <= 0) return 0;
+  const add = Math.min(n, ipRoom(actor));
+  await actor.update({ 'system.resources.ip.value': numOr(ip.value, 0) + add });
+  return add;
+}
