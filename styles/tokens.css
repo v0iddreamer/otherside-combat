@@ -19,10 +19,12 @@
   --fs-1: 20px;  /* texto de leitura */
   --fs-2: 28px;  /* comandos e números */
   --fs-3: 44px;  /* títulos e nomes */
-  --fs-hot: 36px; /* só o comando aberto */
+  --fs-hot: 36px; /* só o comando aberto (na escala da casca; palco tem escala própria) */
 
   /* espaço: unidade de 8 px */
   --sp: 8px;
+  --tap-min: 44px; /* alvo mínimo recomendado para controles acionáveis da casca */
+  --focus-ring: 3px solid var(--sem-warn);
 
   /* moldura única: canto cortado de 8 px (sup. esq. e inf. dir.), borda de 2 px */
   --cut: 8px;
