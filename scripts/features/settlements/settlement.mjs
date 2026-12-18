@@ -6,6 +6,7 @@
  * estalagem por pessoa e noite p.125 (aldeia 5z, vila 10z, cidade 20z).
  * Níveis 0, 1 e 5 são leitura nossa (o livro só tem aldeia, vila e cidade).
  */
+import { Shell } from '../shell/shell.mjs';
 import { esc } from '../../util.mjs';
 import { fail } from '../../core/log.mjs';
 import { restHero, spendZenit, zenitOf, loseIP, ipRoom, gainIP } from '../../fu.mjs';
@@ -101,13 +102,8 @@ export const Settlements = {
   async _pickHero(list, title) {
     if (!list.length) return null;
     if (list.length === 1) return list[0];
-    const D = foundry.applications.api.DialogV2;
-    const id = await D.wait({
-      window: { title },
-      content: '<p>Escolha o herói.</p>',
-      buttons: list.map((h) => ({ action: h.id, label: h.name, callback: () => h.id })),
-      rejectClose: false,
-    });
+    // 0.28.1: escolha no visual da HUD (Luan: a janela do Foundry destoava)
+    const id = await Shell.ask({ title, note: 'Escolha o herói.', options: list.map((h) => ({ id: h.id, label: h.name, img: h.img })) });
     return list.find((h) => h.id === id) ?? null;
   },
 

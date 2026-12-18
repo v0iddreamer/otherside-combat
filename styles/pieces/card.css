@@ -1,0 +1,104 @@
+/*
+ * Peça: card do herói (canto de baixo à direita do palco). 0.28.1, tema por variáveis (styles/theme.css).
+ * Forma: moldura de canto cortado, nome Jersey 20, números VT323 26, barras de 6.
+ * Estados: pronto · ativo (borda 3 + brilho) · já agiu (55%) · crise (vida pisca 1 Hz) · caído (cinza) · alvo.
+ * Seletores com #osc-root #osc-stage para valer sobre as regras antigas do otherside.css (a limpar na fase 3).
+ */
+#osc-root #osc-stage .osc-cards { gap: var(--u-sp); }
+#osc-root #osc-stage .osc-card {
+  --c-edge: var(--t-edge); --c-bw: var(--t-bw);
+  position: relative; display: block; width: 176px; min-width: 0; padding: 0; margin: 0; text-align: left;
+  background: none; border: 0; border-radius: 0; box-shadow: none; outline: 0; clip-path: none;
+  translate: none; transform: none; filter: none; opacity: 1; color: var(--t-ink); cursor: default;
+  transition: opacity var(--t-panel), filter var(--t-panel);
+}
+/* moldura: a borda é o ::before recortado; o miolo é .osc-card-in recortado por dentro (as etiquetas de cima não são cortadas) */
+#osc-root #osc-stage .osc-card::before {
+  content: ""; position: absolute; inset: 0; background: var(--c-edge);
+  clip-path: polygon(var(--t-cut) 0, 100% 0, 100% calc(100% - var(--t-cut)), calc(100% - var(--t-cut)) 100%, 0 100%, 0 var(--t-cut));
+}
+#osc-root #osc-stage .osc-card > .osc-band, #osc-root #osc-stage .osc-card-mini, #osc-root #osc-stage .osc-card-glow { display: none; }
+#osc-root #osc-stage .osc-card-in {
+  position: relative; margin: var(--c-bw); padding: 6px 10px 8px; background: linear-gradient(var(--t-bg-act), var(--t-bg-act)), var(--t-ink-dark); /* opaco: a borda de trás não tinge o miolo */
+  clip-path: polygon(calc(var(--t-cut) - 1px) 0, 100% 0, 100% calc(100% - var(--t-cut) + 1px), calc(100% - var(--t-cut) + 1px) 100%, 0 100%, 0 calc(var(--t-cut) - 1px));
+}
+#osc-root #osc-stage .osc-card-head, #osc-root #osc-stage .osc-card-head.is-sm, #osc-root #osc-stage .osc-card-head.is-xs {
+  font-family: var(--t-f-title); font-weight: 400; font-size: var(--u-name); line-height: 1.1; letter-spacing: 1px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--t-ink); padding-right: var(--u-sp);
+}
+#osc-root #osc-stage .osc-card-head.is-xs { font-size: 18px; }
+#osc-root #osc-stage .osc-card-nums {
+  display: flex; align-items: baseline; gap: 2px; margin-top: 2px; font-family: var(--t-f-cmd); font-size: var(--u-num); line-height: 1; white-space: nowrap;
+}
+#osc-root #osc-stage .osc-card-nums b { font-weight: 400; font-size: var(--u-num); }
+#osc-root #osc-stage .osc-card-nums small { font-size: var(--u-label); color: var(--t-dim); margin-right: 6px; }
+#osc-root #osc-stage .osc-hpn { color: var(--sem-life, #ff4f9a); }
+#osc-root #osc-stage .osc-mpn { color: var(--sem-mana, #4aa8ff); }
+#osc-root #osc-stage .osc-pf { float: none; margin: 0 0 0 auto; font-size: var(--u-label); letter-spacing: 1px; color: var(--sem-warn, #ffd23f); }
+#osc-root #osc-stage .osc-card .osc-bar { height: 6px; margin-top: 4px; background: rgba(255, 255, 255, .1); }
+#osc-root #osc-stage .osc-card .osc-bar-hp i { background: var(--sem-life, #ff4f9a); }
+#osc-root #osc-stage .osc-card .osc-bar-mp i { background: var(--sem-mana, #4aa8ff); }
+
+/* etiquetas acima do card (DISPONÍVEL, JÁ AGIU, VOCÊ, ALVO, condições): uma peça só, rótulo 14 */
+#osc-root #osc-stage .osc-card-top { position: absolute; left: 0; right: 0; bottom: calc(100% + 4px); display: flex; flex-flow: row wrap-reverse; align-items: flex-end; gap: 4px; pointer-events: none; }
+#osc-root #osc-stage .osc-card-flags { display: contents; }
+#osc-root #osc-stage .osc-card-endrow { flex: 0 0 100%; order: 9; }
+#osc-root #osc-stage :is(.osc-card-tab, .osc-card-done, .osc-card-ko, .osc-card-you, .osc-card-mark, .osc-cond) {
+  position: static; display: inline-flex; align-items: center; gap: 4px; margin: 0; padding: 0 6px;
+  font-family: var(--t-f-cmd); font-size: var(--u-label); font-weight: 400; line-height: 18px; letter-spacing: 2px; white-space: nowrap;
+  color: var(--t-dim); background: var(--t-bg-act); border: 1px solid var(--t-off); box-shadow: none; animation: none; text-shadow: none;
+}
+#osc-root #osc-stage .osc-card-tab { color: var(--t-accent2); border-color: var(--t-accent2); }
+#osc-root #osc-stage .osc-card-tab.is-armed { color: var(--t-ink-dark); background: var(--t-hot); border-color: var(--t-hot); } /* seleção: único sólido */
+#osc-root #osc-stage .osc-card-mark { color: var(--t-accent2); border-color: var(--t-accent2); }
+#osc-root #osc-stage .osc-cond { color: var(--t-ink); border-color: var(--sem-danger, #ff5a36); letter-spacing: 1px; }
+#osc-root #osc-stage .osc-cond img { width: 14px; height: 14px; border: 0; }
+#osc-root #osc-stage .osc-cond b { font-weight: 400; font-size: var(--u-label); }
+#osc-root #osc-stage .osc-conds { position: static; display: flex; flex-wrap: wrap; gap: 4px; }
+#osc-root #osc-stage .osc-card-endrow { pointer-events: auto; }
+#osc-root #osc-stage .osc-card-endbtn {
+  position: static; display: inline-block; pointer-events: auto; cursor: pointer; padding: 2px 12px;
+  font-family: var(--t-f-cmd); font-size: var(--u-label); letter-spacing: 2px; line-height: 18px; white-space: nowrap;
+  color: var(--sem-warn, #ffd23f); background: var(--t-bg-act); border: 2px solid var(--sem-warn, #ffd23f); transform: skewX(var(--t-skew-act));
+  transition: background var(--t-click), color var(--t-click);
+}
+#osc-root #osc-stage .osc-card-endbtn:hover { background: var(--sem-warn, #ffd23f); color: var(--t-ink-dark); }
+#osc-root #osc-stage .osc-card-shield { display: none; }
+#osc-root #osc-stage .osc-card.is-guard .osc-card-head::after { content: " ⛨"; color: var(--t-accent2); }
+
+/* estados */
+#osc-root #osc-stage .osc-card.is-ready { --c-edge: var(--t-edge); cursor: pointer; animation: none; box-shadow: none; }
+/* pronto: luz que corre pela borda (decisão do Luan na 0.17), no mesmo recorte da moldura, em ciano */
+#osc-root #osc-stage .osc-card-orbit {
+  display: block; inset: 0; padding: var(--t-bw); z-index: 2;
+  clip-path: polygon(var(--t-cut) 0, 100% 0, 100% calc(100% - var(--t-cut)), calc(100% - var(--t-cut)) 100%, 0 100%, 0 var(--t-cut));
+  background: conic-gradient(from var(--osc-orb), transparent 0 55%, color-mix(in srgb, var(--t-accent2) 40%, transparent) 68%, var(--t-accent2) 80%, #fff 84%, var(--t-accent2) 88%, transparent 96%);
+}
+#osc-root #osc-stage .osc-card.is-armed { --c-edge: var(--t-hot); --c-bw: var(--t-bw-on); }
+#osc-root #osc-stage .osc-card:is(.is-active, .is-selected) { --c-edge: var(--t-hot); --c-bw: var(--t-bw-on); filter: drop-shadow(0 0 var(--t-glow) var(--t-hot)); }
+/* já agiu: esmaece borda e nome; números a 80% (legíveis na live) */
+#osc-root #osc-stage .osc-card.is-done:not(.is-active):not(.is-ko) { --c-edge: var(--t-off); }
+#osc-root #osc-stage .osc-card.is-done:not(.is-active):not(.is-ko) .osc-card-head { color: var(--t-dim); opacity: .55; }
+#osc-root #osc-stage .osc-card.is-done:not(.is-active):not(.is-ko) :is(.osc-card-nums, .osc-bar) { opacity: .8; }
+#osc-root #osc-stage .osc-card-ko { color: var(--sem-danger, #ff5a36); border-color: var(--sem-danger, #ff5a36); }
+#osc-root #osc-stage .osc-card.is-crisis .osc-hpn, #osc-root #osc-stage .osc-card.is-crisis .osc-bar-hp i { animation: osc-crisis-blink 1s steps(2, jump-none) infinite; }
+@keyframes osc-crisis-blink { 50% { opacity: .35; } }
+#osc-root #osc-stage .osc-card.is-ko { --c-edge: var(--t-off); }
+#osc-root #osc-stage .osc-card.is-ko .osc-card-in { filter: grayscale(1); opacity: .55; } /* a etiqueta CAÍDO fica na cor de perigo */
+#osc-root #osc-stage .osc-card.is-ko .osc-card-head { text-decoration: line-through; }
+#osc-root #osc-stage .osc-card:is(.is-target, .is-drawn) { --c-edge: var(--t-accent2); --c-bw: var(--t-bw-on); width: 176px; translate: none; opacity: 1; filter: drop-shadow(0 0 var(--t-glow) var(--t-accent2)); }
+/* alvo: cantos de mira neon (mesma linguagem do .osc-reticle no mapa) */
+#osc-root #osc-stage .osc-card:is(.is-target, .is-drawn)::after {
+  content: ""; position: absolute; inset: -7px; pointer-events: none; --l: 14px; --w: 3px; --k: var(--t-accent2);
+  background:
+    linear-gradient(var(--k) 0 0) 0 0 / var(--l) var(--w), linear-gradient(var(--k) 0 0) 0 0 / var(--w) var(--l),
+    linear-gradient(var(--k) 0 0) 100% 0 / var(--l) var(--w), linear-gradient(var(--k) 0 0) 100% 0 / var(--w) var(--l),
+    linear-gradient(var(--k) 0 0) 0 100% / var(--l) var(--w), linear-gradient(var(--k) 0 0) 0 100% / var(--w) var(--l),
+    linear-gradient(var(--k) 0 0) 100% 100% / var(--l) var(--w), linear-gradient(var(--k) 0 0) 100% 100% / var(--w) var(--l);
+  background-repeat: no-repeat;
+}
+#osc-root #osc-stage .osc-card.is-pickable { cursor: crosshair; }
+#osc-root #osc-stage .osc-card:hover { filter: brightness(1.12); }
+#osc-root #osc-stage .osc-card:is(.is-active, .is-selected):hover { filter: drop-shadow(0 0 var(--t-glow) var(--t-hot)) brightness(1.12); }
+#osc-root[data-calm="1"] #osc-stage .osc-card.is-crisis :is(.osc-hpn, .osc-bar-hp i) { animation: none; }
+#osc-root #osc-stage .osc-card-mark { width: max-content; min-width: 0; flex: none; text-align: left; }

@@ -1,0 +1,32 @@
+/*
+ * Otherside · pacote do tema (0.28.1). Cada tema é um pacote completo: só estas variáveis mudam entre temas,
+ * e as peças (styles/pieces/*.css) leem só delas. Sem regra [data-theme] dentro de peça.
+ * Valores: doc da Direção Artística, "Sistema visual do tema Otherside (versão 1)", 18/12/2026.
+ * Tamanhos em UNIDADES DO PALCO (1280×720 escalado uma vez); nada em px de tela.
+ */
+#osc-root {
+  /* cor */
+  --t-accent: #ff2bd6;            /* acento; na vez de um herói, a cor dele (hero-color.mjs escreve --accent) */
+  --t-hot: var(--accent, var(--t-accent));
+  --t-accent2: #22f0ff;           /* foco secundário */
+  --t-edge: rgba(34, 240, 255, .55); /* borda parada */
+  --t-edge-on: #22f0ff;           /* borda cheia: só o que está ativo */
+  --t-bg: rgba(11, 10, 26, .78);  /* leitura, sem borda */
+  --t-bg-act: rgba(7, 4, 14, .88); /* peça clicável */
+  --t-ink: #ffffff;
+  --t-ink-dark: #07040e;
+  --t-dim: #b9b4d6;
+  --t-off: #4a4566;               /* desligado */
+  /* fontes: uma por função */
+  --t-f-title: 'OSC Jersey', 'Jersey 10', sans-serif; /* nomes e títulos */
+  --t-f-cmd: 'OSC VT', VT323, monospace;              /* o que se clica ou conta */
+  --t-f-read: 'OSC Mono', 'Share Tech Mono', monospace; /* frases */
+  /* tamanhos (palco) */
+  --u-read: 16px; --u-label: 14px; --u-cmd: 24px; --u-num: 26px; --u-name: 20px; --u-title: 36px; --u-hot: 36px;
+  --u-sp: 8px;
+  /* moldura */
+  --t-cut: 8px; --t-bw: 2px; --t-bw-on: 3px; --t-glow: 6px;
+  --t-skew-act: -6deg; --t-skew-hot: -12deg;
+  /* movimento */
+  --t-click: 120ms; --t-panel: 280ms; --t-big: 600ms;
+}

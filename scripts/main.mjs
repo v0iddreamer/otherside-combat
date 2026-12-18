@@ -1,3 +1,4 @@
+import { frameStage } from './scenes.mjs';
 import { MODULE_ID, setting } from './util.mjs';
 import { registerSettings } from './settings.mjs';
 import { patchFaction, patchTargets } from './fu.mjs';
@@ -68,6 +69,7 @@ Hooks.once('ready', () => {
   hideTurnMarker();
   hideFoundryTarget();
   hideFoundryNumbers();
+  Hooks.on('canvasReady', frameStage);
   Hooks.on("canvasReady", hideFoundryNumbers);
   Stage.init();
   CutIn.init();

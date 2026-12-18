@@ -4,7 +4,7 @@
  * (atualização do combate e mensagem de chat), sem socket.
  */
 import { MODULE_ID, esc, num, setting, glitchName } from './util.mjs';
-import { reduceFx } from './settings.mjs';
+import { attackRate, reduceFx } from './settings.mjs';
 import * as FU from './fu.mjs';
 import { fitArt, frameAttr } from './art-fit.mjs';
 import { sfx } from './sfx.mjs';
@@ -344,7 +344,7 @@ export class CutIn {
   static #show(kind, d) {
     if (!this.layer) return;
     const calm = reduceFx();
-    const dur = { hero: 2125, foe: 2125, short: 1375, skill: 1560, crit: 2300, fumble: 1625, encounter: 2600, result: 5600 }[kind] * (calm ? 0.65 : 1); // 20% mais lentos
+    const dur = { hero: 2125, foe: 2125, short: 1375, skill: calm ? 1560 : Math.min(2800, 1560 / attackRate()), crit: 2300, fumble: 1625, encounter: 2600, result: 5600 }[kind] * (calm ? 0.65 : 1); // 20% mais lentos
     sfx({ hero: 'turn', foe: 'foe', short: 'short', skill: 'skill', crit: 'crit', fumble: 'fumble', encounter: 'encounter', result: d?.outcome === 'lose' ? 'defeat' : d?.outcome === 'win' ? 'victory' : 'short' }[kind]);
     this.#fit(kind);
     const frame = this.layer.firstElementChild;

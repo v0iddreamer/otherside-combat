@@ -1,0 +1,76 @@
+/*
+ * Peça: escolha de alvos (janela .osc-pick do herói + linhas .osc-trow, também usadas pelo mestre em ESCOLHER).
+ * Mesma moldura do submenu do leque (abre no lugar dele, borda na cor do herói da vez). Só lê --t-* e cores de sentido.
+ * Linha marcada = borda na cor da vez + filete; nunca sólido (sólido só na seleção do leque).
+ */
+#osc-root #osc-stage .osc-grp > .osc-pick {
+  left: 560px; bottom: 190px; width: 380px; transform: none; padding: var(--t-bw); background: var(--t-hot); border: 0; box-shadow: none;
+  clip-path: polygon(var(--t-cut) 0, 100% 0, 100% calc(100% - var(--t-cut)), calc(100% - var(--t-cut)) 100%, 0 100%, 0 var(--t-cut));
+}
+#osc-root #osc-stage .osc-grp > .osc-pick > .osc-band { display: none; }
+#osc-root #osc-stage .osc-grp > .osc-pick .osc-pick-in {
+  background: linear-gradient(var(--t-bg-act), var(--t-bg-act)), var(--t-ink-dark); padding: var(--u-sp) 12px 12px; gap: var(--u-sp);
+  clip-path: polygon(calc(var(--t-cut) - 1px) 0, 100% 0, 100% calc(100% - var(--t-cut) + 1px), calc(100% - var(--t-cut) + 1px) 100%, 0 100%, 0 calc(var(--t-cut) - 1px));
+}
+#osc-root #osc-stage .osc-grp > .osc-pick .osc-pick-title { font-family: var(--t-f-cmd); font-size: var(--u-label); font-weight: 400; letter-spacing: 2px; color: var(--t-dim); }
+#osc-root #osc-stage .osc-grp > .osc-pick .osc-pick-title { display: flex; align-items: baseline; gap: 12px; }
+#osc-root #osc-stage .osc-grp > .osc-pick .osc-pick-skill { flex: 1; min-width: 0; font-family: var(--t-f-title); font-size: 24px; letter-spacing: 1px; color: var(--t-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#osc-root #osc-stage .osc-grp > .osc-pick .osc-pick-count { flex: none; font-family: var(--t-f-cmd); font-size: var(--u-cmd); letter-spacing: 1px; color: var(--t-hot); }
+#osc-root #osc-stage .osc-grp > .osc-pick :is(.osc-pick-note, .osc-pick-warn) { font-family: var(--t-f-read); font-size: var(--u-read); line-height: 1.35; color: var(--t-dim); }
+#osc-root #osc-stage .osc-grp > .osc-pick .osc-pick-warn { color: var(--sem-warn, #ffd23f); }
+#osc-root #osc-stage .osc-grp > .osc-pick .osc-pick-btns { display: flex; gap: 6px; }
+#osc-root #osc-stage .osc-grp > .osc-pick .osc-btn {
+  flex: 1; min-height: 0; font-family: var(--t-f-cmd); font-size: var(--u-cmd); font-weight: 400; line-height: 1.15; padding: 2px 8px;
+  color: var(--t-ink); background: none; border: 1px solid var(--t-edge); border-radius: 0; box-shadow: none; transform: none; clip-path: none;
+}
+#osc-root #osc-stage .osc-grp > .osc-pick .osc-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--t-hot) 22%, transparent); filter: none; }
+#osc-root #osc-stage .osc-grp > .osc-pick .osc-btn.is-primary { flex: 1.4; border: 2px solid var(--t-hot); color: var(--t-ink); background: none; }
+#osc-root #osc-stage .osc-grp > .osc-pick .osc-btn.is-ghost { border-color: transparent; color: var(--t-dim); }
+#osc-root #osc-stage .osc-grp > .osc-pick .osc-btn:disabled { color: var(--t-off); border-color: var(--t-off); cursor: default; }
+
+/* lista (herói e mestre) */
+#osc-root .osc-tlist { gap: var(--u-sp); max-height: 380px; margin: 0; scrollbar-width: thin; scrollbar-color: var(--t-edge) transparent; }
+#osc-root .osc-tsec { gap: 2px; }
+#osc-root .osc-tsec-h { font-family: var(--t-f-cmd); font-size: var(--u-label); letter-spacing: 2px; color: var(--sem-danger, #ff5a36); border-bottom: 1px solid currentColor; padding-bottom: 2px; margin-bottom: 2px; }
+#osc-root .osc-tsec-h.is-ally { color: var(--t-accent2); }
+#osc-root #osc-stage .osc-trow, #osc-root .osc-z3-slot .osc-trow {
+  display: grid; grid-template-columns: 36px 1fr 20px 92px; align-items: center; gap: 8px; padding: 3px 8px 3px 5px; text-align: left;
+  color: var(--t-ink); background: none; border: 0; border-left: 3px solid transparent; outline: 1px solid transparent; outline-offset: -1px; cursor: pointer;
+}
+#osc-root :is(#osc-stage, .osc-z3-slot) .osc-trow:hover { background: color-mix(in srgb, var(--t-hot) 14%, transparent); }
+#osc-root :is(#osc-stage, .osc-z3-slot) .osc-trow.is-on { background: color-mix(in srgb, var(--t-hot) 22%, transparent); border-left-color: var(--t-hot); outline-color: var(--t-hot); }
+#osc-root .osc-trow-mark { display: none; } /* a marcação é a borda; sem ◉/○ soltos */
+#osc-root .osc-trow img { width: 36px; height: 36px; object-fit: cover; object-position: 50% 20%; border: 1px solid var(--t-edge); background: var(--t-ink-dark); }
+#osc-root .osc-trow.is-on img { border-color: var(--t-hot); }
+#osc-root .osc-trow-name {
+  font-family: var(--t-f-title); font-size: var(--u-name); line-height: 1.1; letter-spacing: 1px; color: var(--t-ink);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; position: relative; padding-bottom: 9px;
+}
+#osc-root .osc-trow { --c: #d6dbe6; }
+#osc-root .osc-trow[data-tier="elite"] { --c: #22f0ff; }
+#osc-root .osc-trow[data-tier="champion"] { --c: #ffc94a; }
+#osc-root .osc-trow[data-tier="minor"] { --c: #ff7a3d; }
+#osc-root .osc-trow[data-tier="major"] { --c: #ff2bd6; }
+#osc-root .osc-trow[data-tier="supreme"] { --c: #c58bff; }
+#osc-root .osc-trow.is-ally { --c: var(--sem-life, #ff4f9a); }
+#osc-root .osc-trow-name i, #osc-root .osc-trow.is-ally .osc-trow-name i {
+  position: absolute; left: 0; bottom: 0; height: 6px; width: 100%;
+  background: linear-gradient(90deg, var(--c) var(--p), rgba(255, 255, 255, .12) var(--p));
+}
+#osc-root .osc-trow small { font-family: var(--t-f-cmd); font-size: var(--u-cmd); text-align: right; color: color-mix(in srgb, var(--t-ink) 85%, transparent); }
+#osc-root .osc-trow-ok { font-family: var(--t-f-cmd); font-size: var(--u-cmd); line-height: 1; text-align: center; color: var(--t-hot); }
+/* marcada = cor + forma: cantos de mira em volta do retrato (como no card alvo da peça 01) */
+#osc-root .osc-trow img { grid-column: 1; grid-row: 1; }
+#osc-root .osc-trow.is-on::before {
+  content: ""; grid-column: 1; grid-row: 1; width: 44px; height: 44px; justify-self: center; align-self: center; pointer-events: none;
+  --k: 9px; --w: 2px; --cc: var(--t-hot);
+  background:
+    linear-gradient(var(--cc), var(--cc)) 0 0 / var(--k) var(--w), linear-gradient(var(--cc), var(--cc)) 0 0 / var(--w) var(--k),
+    linear-gradient(var(--cc), var(--cc)) 100% 0 / var(--k) var(--w), linear-gradient(var(--cc), var(--cc)) 100% 0 / var(--w) var(--k),
+    linear-gradient(var(--cc), var(--cc)) 0 100% / var(--k) var(--w), linear-gradient(var(--cc), var(--cc)) 0 100% / var(--w) var(--k),
+    linear-gradient(var(--cc), var(--cc)) 100% 100% / var(--k) var(--w), linear-gradient(var(--cc), var(--cc)) 100% 100% / var(--w) var(--k);
+  background-repeat: no-repeat;
+}
+#osc-root .osc-trow.is-ko { opacity: 1; }
+#osc-root .osc-trow.is-ko :is(img, .osc-trow-name, small) { filter: grayscale(1); opacity: .5; }
+#osc-root .osc-trow.is-ko .osc-trow-name { text-decoration: line-through; }

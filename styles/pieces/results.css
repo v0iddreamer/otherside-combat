@@ -1,0 +1,52 @@
+/*
+ * Peça: painel de resultado com APLICAR (zona fora do palco, escala --ui-s). Lê como o card do FU no chat:
+ * nome da ação, precisão e dano no alto; uma linha por alvo com ACERTOU/ERROU vs defesa e o botão do que aplicar.
+ * Moldura de Interface (mesma do submenu, borda --t-edge); errou = sem botão; aplicado = ✓ verde.
+ */
+#osc-root div.osc-ap {
+  --g: var(--ui-s, 1);
+  width: calc(500px * var(--g)); padding: 0; gap: 0; background: none; border: 0; clip-path: none;
+  font-family: var(--t-f-read); color: var(--t-ink);
+}
+#osc-root div.osc-ap > .osc-ap-box {
+  display: flex; flex-direction: column; padding: var(--t-bw); background: var(--t-edge);
+  clip-path: polygon(var(--t-cut) 0, 100% 0, 100% calc(100% - var(--t-cut)), calc(100% - var(--t-cut)) 100%, 0 100%, 0 var(--t-cut));
+}
+#osc-root div.osc-ap .osc-ap-box > * { background: linear-gradient(var(--t-bg-act), var(--t-bg-act)), var(--t-ink-dark); padding: 0 calc(12px * var(--g)); }
+#osc-root div.osc-ap .osc-ap-box > :first-child { padding-top: calc(8px * var(--g)); clip-path: polygon(calc(var(--t-cut) - 1px) 0, 100% 0, 100% 100%, 0 100%, 0 calc(var(--t-cut) - 1px)); }
+#osc-root div.osc-ap .osc-ap-box > :last-child { padding-bottom: calc(10px * var(--g)); clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--t-cut) + 1px), calc(100% - var(--t-cut) + 1px) 100%, 0 100%); }
+#osc-root div.osc-ap .osc-ap-head { display: flex; align-items: baseline; gap: calc(12px * var(--g)); }
+#osc-root div.osc-ap .osc-ap-title { flex: 1; min-width: 0; font-family: var(--t-f-title); font-size: calc(24px * var(--g)); letter-spacing: 1px; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#osc-root div.osc-ap .osc-ap-tag:empty { display: none; }
+#osc-root div.osc-ap .osc-ap-tag { font-family: var(--t-f-cmd); font-size: calc(var(--u-label) * var(--g)); letter-spacing: 2px; padding: 0 calc(6px * var(--g)); color: var(--t-ink-dark); background: var(--sem-danger, #ff5a36); }
+#osc-root div.osc-ap .osc-ap-tag.is-crit { background: var(--sem-warn, #ffd23f); }
+#osc-root div.osc-ap .osc-ap-tag.is-fumble { background: var(--t-off); color: var(--t-ink); }
+#osc-root div.osc-ap .osc-ap-facts { display: flex; gap: calc(16px * var(--g)); padding-top: calc(2px * var(--g)); padding-bottom: calc(6px * var(--g)); font-family: var(--t-f-cmd); font-size: calc(var(--u-cmd) * var(--g)); line-height: 1.1; border-bottom: 1px solid var(--t-edge); }
+#osc-root div.osc-ap .osc-ap-facts small { font-size: calc(var(--u-label) * var(--g)); letter-spacing: 2px; color: var(--t-dim); }
+#osc-root div.osc-ap .osc-ap-rows { display: flex; flex-direction: column; gap: calc(4px * var(--g)); padding-top: calc(6px * var(--g)); max-height: calc(260px * var(--g)); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--t-edge) transparent; }
+#osc-root div.osc-ap .osc-ap-row { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(calc(140px * var(--g)), max-content); align-items: center; gap: calc(10px * var(--g)); min-height: calc(32px * var(--g)); }
+#osc-root div.osc-ap .osc-ap-name { font-family: var(--t-f-title); font-size: calc(var(--u-name) * var(--g)); letter-spacing: 1px; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#osc-root div.osc-ap .osc-ap-row > b { font-family: var(--t-f-cmd); font-weight: 400; font-size: calc(var(--u-cmd) * var(--g)); line-height: 1; white-space: nowrap; }
+#osc-root div.osc-ap .osc-ap-row > b small { font-size: calc(var(--u-label) * var(--g)); letter-spacing: 1px; color: var(--t-dim); margin-left: 4px; }
+#osc-root div.osc-ap .osc-ap-row .is-hit { color: var(--t-ink); }
+#osc-root div.osc-ap .osc-ap-row .is-miss { color: var(--t-off); }
+#osc-root div.osc-ap .osc-sb {
+  text-align: center;
+  transform: none; clip-path: none; width: auto; min-height: 0; font-family: var(--t-f-cmd); font-size: calc(var(--u-cmd) * var(--g)); line-height: 1.15; letter-spacing: 1px;
+  padding: calc(2px * var(--g)) calc(10px * var(--g)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--t-ink); background: none; border: 1px solid var(--t-edge);
+}
+#osc-root div.osc-ap .osc-sb:hover { background: color-mix(in srgb, var(--t-accent) 22%, transparent); }
+/* APLICAR = ação principal: borda 3 + texto na cor (perigo p/ dano, vida p/ cura, ciano p/ efeitos); sólido só no hover */
+#osc-root div.osc-ap .osc-ap-row .osc-sb.is-main { --c: var(--t-accent2); border: 3px solid var(--c); color: var(--c); }
+#osc-root div.osc-ap .osc-ap-row .osc-sb.is-main[data-a="applyDamage"] { --c: var(--sem-danger, #ff5a36); }
+#osc-root div.osc-ap .osc-ap-row .osc-sb.is-main.is-heal { --c: var(--sem-life, #ff4f9a); }
+#osc-root div.osc-ap .osc-ap-row .osc-sb.is-main:hover { background: var(--c); color: var(--t-ink-dark); }
+#osc-root div.osc-ap .osc-ap-done { font-family: var(--t-f-cmd); font-size: calc(var(--u-cmd) * var(--g)); color: var(--t-dim); text-align: center; }
+#osc-root div.osc-ap .osc-ap-done.is-none { color: var(--t-off); }
+#osc-root div.osc-ap .osc-ap-foot { display: flex; justify-content: flex-end; gap: calc(6px * var(--g)); padding-top: calc(8px * var(--g)); }
+#osc-root div.osc-ap .osc-ap-foot .osc-sb { font-size: calc(var(--u-cmd) * .85 * var(--g)); border-color: transparent; color: var(--t-dim); }
+#osc-root div.osc-ap .osc-ap-foot .osc-sb:hover { color: var(--t-ink); border-color: var(--t-edge); }
+#osc-root div.osc-ap .osc-ap-facts em { font-style: normal; }
+/* crítico: moldura em ouro com brilho 6 (o brilho fica num contorno, porque o clip-path corta sombra) */
+#osc-root div.osc-ap.is-crit > .osc-ap-box { background: var(--sem-warn, #ffd23f); }
+#osc-root div.osc-ap.is-crit { filter: drop-shadow(0 0 calc(var(--t-glow, 6px) * var(--g)) color-mix(in srgb, var(--sem-warn, #ffd23f) 70%, transparent)); }

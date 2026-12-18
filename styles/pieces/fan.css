@@ -1,0 +1,88 @@
+/*
+ * Peça: leque de comandos do herói + submenu (0.28.1, tema por variáveis).
+ * Comando: VT323 24 com ícone e contador, inclinado −6°, no ângulo do leque (decisão do Luan).
+ * Estados: normal · sob o mouse (fundo acento 22%, sem mudar tamanho) · aberto (36, −12°, sólido na cor do herói, RGB 2 px)
+ *          · sem uso (cinza) · ENCERRAR/INICIAR (dourado).
+ * Moldura: o botão é a borda recortada; o <span> é o miolo recortado por dentro.
+ */
+#osc-root #osc-stage .osc-fan-rows { gap: var(--u-sp); }
+#osc-root #osc-stage .osc-cmd {
+  --k-edge: var(--t-edge); --k-bw: var(--t-bw); --k-sk: var(--t-skew-act);
+  position: relative; display: block; padding: var(--k-bw); margin-top: 0; border: 0; background: var(--k-edge); translate: none;
+  clip-path: polygon(var(--t-cut) 0, 100% 0, 100% calc(100% - var(--t-cut)), calc(100% - var(--t-cut)) 100%, 0 100%, 0 var(--t-cut));
+  transition: background var(--t-click);
+}
+/* ângulos do leque mantidos; a inclinação −6° entra junto */
+#osc-root #osc-stage .osc-cmd:nth-child(1) { transform: rotate(calc(var(--rot) * -8deg)) skewX(var(--k-sk)); }
+#osc-root #osc-stage .osc-cmd:nth-child(2) { transform: rotate(calc(var(--rot) * -5deg)) skewX(var(--k-sk)); }
+#osc-root #osc-stage .osc-cmd:nth-child(3) { transform: rotate(calc(var(--rot) * -2deg)) skewX(var(--k-sk)); }
+#osc-root #osc-stage .osc-cmd:nth-child(4) { transform: rotate(calc(var(--rot) * 1deg)) skewX(var(--k-sk)); }
+#osc-root #osc-stage .osc-cmd:nth-child(5) { transform: rotate(calc(var(--rot) * 4deg)) skewX(var(--k-sk)); }
+#osc-root #osc-stage .osc-cmd:nth-child(6) { transform: rotate(calc(var(--rot) * 7deg)) skewX(var(--k-sk)); }
+#osc-root #osc-stage .osc-cmd:nth-child(7) { transform: rotate(calc(var(--rot) * 10deg)) skewX(var(--k-sk)); }
+#osc-root #osc-stage .osc-cmd span {
+  display: inline-flex; align-items: center; gap: var(--u-sp); position: relative; padding: 2px 16px 2px 12px;
+  font-family: var(--t-f-cmd); font-size: var(--u-cmd); font-weight: 400; line-height: 1.2; letter-spacing: 1px; white-space: nowrap;
+  color: var(--t-ink); background: linear-gradient(var(--t-bg-act), var(--t-bg-act)), var(--t-ink-dark); border: 0; box-shadow: none; text-shadow: none; opacity: 1;
+  clip-path: polygon(calc(var(--t-cut) - 1px) 0, 100% 0, 100% calc(100% - var(--t-cut) + 1px), calc(100% - var(--t-cut) + 1px) 100%, 0 100%, 0 calc(var(--t-cut) - 1px));
+  transition: background var(--t-click), color var(--t-click);
+}
+#osc-root #osc-stage .osc-cmd span::before { display: none; }
+#osc-root #osc-stage .osc-cmd .osc-ico { width: 20px; height: 20px; }
+#osc-root #osc-stage .osc-cmd-count {
+  font-family: var(--t-f-cmd); font-style: normal; font-size: var(--u-label); letter-spacing: 1px; line-height: 1; padding: 2px 6px; margin-left: 0;
+  color: var(--t-accent2); background: none; border: 1px solid currentColor;
+}
+/* sob o mouse: só o fundo muda (acento a 22%); sem andar, sem crescer */
+#osc-root #osc-stage .osc-cmd:hover { translate: none; --k-edge: var(--t-hot); }
+#osc-root #osc-stage .osc-cmd:hover span { background: color-mix(in srgb, var(--t-hot) 22%, var(--t-bg-act)); color: var(--t-ink); box-shadow: none; border: 0; }
+#osc-root #osc-stage .osc-cmd:hover .osc-cmd-count { background: none; color: var(--t-accent2); }
+/* aberto: a seleção atual, único sólido */
+#osc-root #osc-stage .osc-cmd.is-open { --k-edge: var(--t-hot); --k-bw: var(--t-bw-on); --k-sk: var(--t-skew-hot); filter: drop-shadow(0 0 var(--t-glow) var(--t-hot)); }
+#osc-root #osc-stage .osc-cmd.is-open span {
+  font-size: var(--u-hot); padding: 2px 22px 2px 16px; background: var(--t-hot); color: var(--t-ink-dark); border: 0; box-shadow: none;
+  text-shadow: -2px 0 rgba(255, 0, 80, .85), 2px 0 rgba(0, 240, 255, .85);
+}
+#osc-root #osc-stage .osc-cmd.is-open .osc-cmd-count { color: var(--t-ink); background: var(--t-ink-dark); border-color: var(--t-ink-dark); text-shadow: none; }
+/* sem uso */
+#osc-root #osc-stage .osc-cmd.is-dim { --k-edge: var(--t-off); }
+#osc-root #osc-stage .osc-cmd.is-dim span { color: var(--t-off); opacity: 1; }
+#osc-root #osc-stage .osc-cmd.is-dim .osc-cmd-count { color: var(--t-off); }
+/* encerrar / iniciar: dourado, mesmo tamanho de comando */
+#osc-root #osc-stage .osc-cmd:is(.is-end, .is-start) { --k-edge: var(--sem-warn, #ffd23f); }
+#osc-root #osc-stage .osc-cmd:is(.is-end, .is-start) span { font-size: var(--u-cmd); color: var(--sem-warn, #ffd23f); }
+#osc-root #osc-stage .osc-cmd:is(.is-end, .is-start):hover span { background: var(--sem-warn, #ffd23f); color: var(--t-ink-dark); }
+#osc-root #osc-stage .osc-cmd:is(.is-end, .is-start) .osc-ico { width: 18px; height: 18px; }
+
+/* ---- submenu (lista + descrição): janela de leitura com moldura, reto (0°) ---- */
+#osc-root #osc-stage .osc-sub {
+  left: 560px; width: 380px; transform: none; padding: var(--t-bw); background: var(--t-hot); /* liga a janela ao comando aberto */ border: 0; box-shadow: none;
+  clip-path: polygon(var(--t-cut) 0, 100% 0, 100% calc(100% - var(--t-cut)), calc(100% - var(--t-cut)) 100%, 0 100%, 0 var(--t-cut));
+}
+#osc-root #osc-stage .osc-sub > .osc-band { display: none; }
+#osc-root #osc-stage .osc-sub-in {
+  background: linear-gradient(var(--t-bg-act), var(--t-bg-act)), var(--t-ink-dark); padding: var(--u-sp) 12px 12px; gap: var(--u-sp);
+  clip-path: polygon(calc(var(--t-cut) - 1px) 0, 100% 0, 100% calc(100% - var(--t-cut) + 1px), calc(100% - var(--t-cut) + 1px) 100%, 0 100%, 0 calc(var(--t-cut) - 1px));
+}
+#osc-root #osc-stage .osc-sub-head { font-family: var(--t-f-cmd); font-size: var(--u-label); letter-spacing: 2px; color: var(--t-dim); }
+#osc-root #osc-stage .osc-sub-head .osc-x { font-size: var(--u-label); color: var(--t-dim); background: none; border: 0; }
+#osc-root #osc-stage .osc-rows { gap: 2px; max-height: 260px; scrollbar-color: var(--t-edge) transparent; }
+#osc-root #osc-stage .osc-row {
+  font-family: var(--t-f-cmd); font-size: var(--u-cmd); font-weight: 400; line-height: 1.15; padding: 2px 8px; color: var(--t-ink); background: none; border: 0;
+}
+#osc-root #osc-stage .osc-row:hover { background: color-mix(in srgb, var(--t-hot) 22%, transparent); }
+#osc-root #osc-stage .osc-row-name small { font-size: var(--u-label); color: var(--t-accent2); letter-spacing: 1px; }
+#osc-root #osc-stage .osc-row-cost { color: var(--sem-mana, #4aa8ff); font-size: var(--u-cmd); text-align: right; }
+#osc-root #osc-stage .osc-row.is-hot { background: var(--t-hot); color: var(--t-ink-dark); font-weight: 400; }
+#osc-root #osc-stage .osc-row.is-hot :is(.osc-row-cost, .osc-row-name small) { color: var(--t-ink-dark); }
+#osc-root #osc-stage .osc-row.is-dim, #osc-root #osc-stage .osc-row.is-dim .osc-row-cost { color: var(--t-off); }
+#osc-root #osc-stage .osc-desc { border-top: 1px solid var(--t-edge); padding-top: var(--u-sp); gap: 4px; overflow: hidden; flex: none;
+  height: calc(28px + 4px + (var(--sl, 1) + var(--dl, 2)) * 1.35 * var(--u-read) + 4px + var(--u-sp)); }
+#osc-root #osc-stage .osc-desc-head img { width: 28px; height: 28px; border: 1px solid var(--t-edge); }
+#osc-root #osc-stage .osc-desc-name { font-family: var(--t-f-title); font-size: var(--u-name); color: var(--t-ink); }
+#osc-root #osc-stage .osc-desc-cost { font-family: var(--t-f-cmd); font-size: var(--u-label); letter-spacing: 1px; background: none; color: var(--sem-mana, #4aa8ff); border: 1px solid currentColor; }
+#osc-root #osc-stage .osc-desc-cost.is-short { background: none; color: var(--sem-danger, #ff5a36); }
+#osc-root #osc-stage :is(.osc-desc-sum, .osc-desc-txt) { font-family: var(--t-f-read); font-size: var(--u-read); line-height: 1.35; }
+#osc-root #osc-stage .osc-desc-sum { color: var(--t-accent2); }
+#osc-root #osc-stage .osc-desc-txt { color: var(--t-dim); max-height: 5.4em; }
+#osc-root #osc-stage .osc-desc-warn { font-family: var(--t-f-cmd); font-size: var(--u-label); letter-spacing: 2px; color: var(--sem-danger, #ff5a36); }

@@ -15,7 +15,7 @@
 import { MODULE_ID, esc, setting, isStreamUser } from '../../util.mjs';
 import { quiet, fail } from '../../core/log.mjs';
 
-/** @typedef {{ act?: string, x?: string, il?: string, v?: string, id?: string, label: string, main?: boolean, on?: boolean, end?: boolean, title?: string }} ShellItem */
+/** @typedef {{ act?: string, x?: string, il?: string, v?: string, id?: string, label: string, main?: boolean, on?: boolean, end?: boolean, toggle?: boolean, group?: string, title?: string }} ShellItem */
 
 const MODES = { combat: 'COMBATE', explore: 'EXPLORAÇÃO', dungeon: 'MASMORRA', interlude: 'INTERLÚDIO' };
 
@@ -179,6 +179,7 @@ export const Shell = {
     if (!info && !gm) {
       el.hidden = true;
       el.innerHTML = '';
+      el._h = '';
       return;
     }
     // abas só para o mestre: mostram o modo e trocam quando a troca é um botão (mapa, interlúdio)
@@ -208,7 +209,13 @@ export const Shell = {
       .join('');
     const cls = ['osc-sb', it.main ? 'is-main' : '', it.on ? 'is-on' : '', it.end ? 'is-end' : '', it.gmOnly ? 'is-gm' : ''].filter(Boolean).join(' ');
     void sec;
-    return `<button type="button" class="${cls}"${data}${it.title ? ` title="${esc(it.title)}"` : ''}>${esc(it.label)}</button>`;
+    return `<button type="button" class="${cls}"${data}${it.toggle ? ` aria-pressed="${it.on === true}"` : ''}${it.title ? ` title="${esc(it.title)}"` : ''}>${this._label(it.label)}</button>`;
+  },
+
+  /** "NOME · custo" vira duas linhas fixas (nome / custo), para a quebra nunca cair no meio de uma palavra. */
+  _label(label) {
+    const i = String(label).indexOf(' · ');
+    return i < 0 ? esc(label) : `<b>${esc(label.slice(0, i))}</b><small>${esc(label.slice(i + 3))}</small>`;
   },
 
   _renderGm(cur, on) {
@@ -224,7 +231,16 @@ export const Shell = {
     }
     const collapsed = !!this._collapsed;
     const items = sec?.items ?? [];
-    const modeHtml = sec ? `<div class="osc-z3-sec" data-sec="${esc(cur.id)}">${items.map((it) => this.button(it, cur.id)).join('')}</div>` : '';
+    // itens com 'group' viram grupos com título (estrutura da V2: Viagem / Mapa), na ordem em que aparecem
+    const groups = [];
+    for (const it of items) {
+      const g = it.group ?? '';
+      let cur2 = groups.find((x) => x.t === g);
+      if (!cur2) groups.push((cur2 = { t: g, list: [] }));
+      cur2.list.push(it);
+    }
+    const inner = groups.map((g) => `${g.t ? `<div class="osc-z3-k">${esc(g.t)}</div>` : ''}${g.list.map((it) => this.button(it, cur.id)).join('')}`).join('');
+    const modeHtml = sec ? `<div class="osc-z3-sec" data-sec="${esc(cur.id)}">${inner}</div>` : '';
     const inCombat = cur?.id === 'combat';
     const gear = this.gearOpen
       ? `<div class="osc-z3-sec osc-z3-gear">
@@ -283,6 +299,43 @@ export const Shell = {
   /** Lugar da barra do mestre onde o combate põe o painel da criatura da vez. */
   slot() {
     return this.els.slot;
+  },
+
+  /* ------------------------------------------------------------------ pergunta rápida (no lugar do Dialog do Foundry) */
+  /**
+   * 0.28.1: escolhas curtas ("quem monta a barraca?") abrem no centro, no visual da HUD, por cima da janela
+   * central. Resolve com o id escolhido ou null (VOLTAR / Esc).
+   * @param {{title:string, note?:string, options:{id:string,label:string,img?:string}[]}} q
+   */
+  ask({ title, note = '', options }) {
+    this._askEl?.remove();
+    const el = document.createElement('div');
+    el.className = 'osc-ask';
+    const opt = (o) => `<button type="button" class="osc-sb" data-ask="${esc(o.id)}">${o.img ? `<img src="${esc(o.img)}" alt="">` : ''}<span>${esc(o.label)}</span></button>`;
+    el.innerHTML = `<div class="osc-ask-title">${esc(title)}</div>${note ? `<div class="osc-ask-note">${esc(note)}</div>` : ''}
+      <div class="osc-ask-opts">${options.map(opt).join('')}</div>
+      <div class="osc-ask-foot"><button type="button" class="osc-sb" data-ask="">VOLTAR</button></div>`;
+    (this.root ?? document.body).appendChild(el);
+    this._askEl = el;
+    return new Promise((resolve) => {
+      const done = (v) => {
+        document.removeEventListener('keydown', key, true);
+        el.remove();
+        if (this._askEl === el) this._askEl = null;
+        resolve(v || null);
+      };
+      const key = (ev) => {
+        if (ev.key === 'Escape') {
+          ev.stopPropagation();
+          done(null);
+        }
+      };
+      document.addEventListener('keydown', key, true);
+      el.addEventListener('click', (ev) => {
+        const b = ev.target.closest?.('[data-ask]');
+        if (b) done(b.dataset.ask);
+      });
+    });
   },
 
   /* ------------------------------------------------------------------ janela central com fila */

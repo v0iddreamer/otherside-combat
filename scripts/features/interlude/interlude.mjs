@@ -10,11 +10,12 @@
  * Laços o próprio dono grava na ficha dele. Contagem de Pontos de Fabula e Ultima gastos: setting 'sessionPoints'.
  */
 import { MODULE_ID, esc, setting } from '../../util.mjs';
+import { stageScene, enterScene } from '../../scenes.mjs';
 import { Bus, isActiveGM } from '../../core/bus.mjs';
 import { fail } from '../../core/log.mjs';
 import { Shell } from '../shell/shell.mjs';
 import { Settlements, TENT_IP } from '../settlements/settlement.mjs';
-import { BOND_PAIRS, BOND_MAX, emotionPt, bondsOf, writeBonds, campActivitiesOf, fpOf, isVillain, addExp, res } from '../../fu.mjs';
+import { artOf, BOND_PAIRS, BOND_MAX, emotionPt, bondsOf, writeBonds, campActivitiesOf, fpOf, isVillain, addExp, res } from '../../fu.mjs';
 
 const PLACES = { ermos: 'NOS ERMOS', assentamento: 'NO ASSENTAMENTO' };
 const FLAG_CAMP = 'camp';
@@ -33,7 +34,7 @@ export const Interlude = {
     // 18/12: na casca, o Interlúdio é um modo (faixa + barra do mestre) e o painel é a janela central
     Shell.register('interlude', {
       priority: 40,
-      active: () => this.st().on,
+      active: () => this.visible(),
       strip: () => ({ label: `INTERLÚDIO · ${PLACES[this.st().place] ?? ''}`, right: this.st().rested ? 'DESCANSO FEITO' : '' }),
       gm: () => {
         const s = this.st();
@@ -60,6 +61,7 @@ export const Interlude = {
     Bus.on('ilreq', (msg) => {
       if (isActiveGM()) this._apply(msg).catch((err) => fail('interlúdio: pedido', err));
     });
+    Hooks.on('canvasReady', () => this.refresh());
     Hooks.on(`${MODULE_ID}.interlude`, (place, opts) => this.toggle(place, opts));
     for (const a of game.actors ?? []) this._fp.set(a.id, fpOf(a));
     Hooks.on('updateActor', (actor, ch) => {
@@ -72,7 +74,11 @@ export const Interlude = {
 
   st() {
     const s = setting('interlude') ?? {};
-    return { on: !!s.on, place: s.place ?? 'ermos', rested: !!s.rested, focus: s.focus ?? null, picks: s.picks ?? {} };
+    return { origin: s.origin, camp: s.camp, on: !!s.on, place: s.place ?? 'ermos', rested: !!s.rested, focus: s.focus ?? null, picks: s.picks ?? {} };
+  },
+  visible() {
+    const s = this.st();
+    return s.on && (!s.camp || s.camp === canvas?.scene?.id);
   },
   async _set(patch) {
     if (!game.user.isGM) return;
@@ -84,12 +90,27 @@ export const Interlude = {
   },
 
   async toggle(place = null, opts = {}) {
-    if (!game.user.isGM) return;
+    if (!game.user.isGM || this.moving) return;
+    this.moving = true;
     const s = this.st();
-    if (s.on && !place) return this._set({ on: false, focus: null });
-    // começar o Interlúdio: benefícios de acampamento do descanso anterior acabam (Natural p.130)
-    for (const h of this.heroes()) if (h.getFlag(MODULE_ID, FLAG_CAMP)?.length) await h.unsetFlag(MODULE_ID, FLAG_CAMP);
-    return this._set({ on: true, place: place ?? 'ermos', rested: !!opts?.rested, focus: null, picks: {} });
+    const origin = canvas.scene;
+    try {
+      if (s.on) {
+        if (!this.visible() && game.scenes.get(s.camp)) return await enterScene(game.scenes.get(s.camp));
+        const back = game.scenes.get(s.origin);
+        if (back && back.id !== origin.id) await enterScene(back);
+        this.selection = null;
+        return await this._set({ on: false, focus: null, origin: null, camp: null });
+      }
+      const camp = await stageScene('camp');
+      await enterScene(camp);
+      this.selection = null;
+      for (const h of this.heroes()) if (h.getFlag(MODULE_ID, FLAG_CAMP)?.length) await h.unsetFlag(MODULE_ID, FLAG_CAMP);
+      await this._set({ on: true, origin: origin.id, camp: camp.id, place: place ?? 'ermos', rested: !!opts?.rested, focus: null, picks: {} });
+    } catch (err) {
+      ui.notifications.error('OtherSide · ' + err.message);
+      if (origin && canvas.scene?.id !== origin.id) await enterScene(origin);
+    } finally { this.moving = false; }
   },
 
   /* ------------------------------------------------------------ pontos gastos na sessão */
@@ -146,12 +167,16 @@ export const Interlude = {
     const actor = id ? game.actors.get(id) : null;
     const gm = game.user.isGM;
     const box = b.closest('[data-box]');
+    if (a === 'choose') {
+      this.selection = this.selection === id ? null : id;
+      return this.refresh();
+    }
     if (a === 'close' && gm) return this.toggle();
     if (a === 'place' && gm) return this._set({ place: b.dataset.v });
     if (a.startsWith('set-') && gm) {
       return Settlements.action(a, { level: 0 }, null, this.heroes(), async () => {
         await this._set({ rested: true });
-        Hooks.callAll(`${MODULE_ID}.interludeRest`);
+        Hooks.callAll(`${MODULE_ID}.interludeRest`, this.st().origin);
       });
     }
     if (a === 'rested' && gm) return this._set({ rested: !this.st().rested });
@@ -221,16 +246,18 @@ export const Interlude = {
   /* ------------------------------------------------------------ tela */
   _bar(cur, max, cls) {
     const p = max ? Math.max(0, Math.min(100, (cur / max) * 100)) : 0;
-    return `<div class="osc-il-bar ${cls}"><i style="width:${p}%"></i><span>${cur}/${max}</span></div>`;
+    return `<div class="osc-il-bar ${cls}"><i style="width:${p}%"></i><span><small>${({ hp: 'PV', mp: 'PM', ip: 'PI' })[cls]}</small> ${cur}/${max}</span></div>`;
   },
 
-  _heroCard(h, s) {
+  _heroCard(h, s, choose = false) {
     const r = res(h);
     const pick = s.picks[h.id] ?? {};
     const camp = h.getFlag(MODULE_ID, FLAG_CAMP) ?? [];
     return `<div class="osc-il-hero">
-      <img src="${esc(h.img)}" alt="">
+      ${choose ? `<button type="button" class="osc-camp-pick" data-il="choose" data-actor="${h.id}" aria-expanded="${this.selection === h.id}" title="Laços e atividades">` : ''}
+      <img src="${esc(artOf(h))}" alt="">
       <b>${esc(h.name)}</b>
+      ${choose ? '</button>' : ''}
       ${this._bar(r.hp.value, r.hp.max, 'hp')}${this._bar(r.mp.value, r.mp.max, 'mp')}${r.ip.max ? this._bar(r.ip.value, r.ip.max, 'ip') : ''}
       <div class="osc-il-tags">${pick.bond ? '<em class="ok">LAÇO ✓</em>' : '<em>LAÇO</em>'}${pick.act ? '<em class="ok">ATIVIDADE ✓</em>' : ''}</div>
       ${camp.map((c, i) => `<div class="osc-il-camp" title="${esc(c.desc)}">⛺ ${esc(c.name)} <small>de ${esc(c.from)}</small>${h.isOwner ? `<button class="osc-xb sm" data-il="used" data-actor="${h.id}" data-v="${i}">USADO</button>` : ''}</div>`).join('')}
@@ -251,7 +278,7 @@ export const Interlude = {
     const bondForm = pick.bond
       ? `<div class="osc-il-done">Laço: ${esc(pick.bond)}</div>`
       : `<div class="osc-il-row"><span>Laço</span><select name="mode"><option value="new">CRIAR</option>${bonds.length ? '<option value="add">ADICIONAR EMOÇÃO</option><option value="swap">TROCAR EMOÇÃO</option>' : ''}</select>
-        <input name="name" placeholder="com quem / o quê (só para CRIAR)">
+        <input name="name" placeholder="Pessoa ou vínculo">
         ${bonds.length ? `<select name="which">${bondList}</select>` : ''}
         <select name="emo">${emoOpts}</select>
         <button class="osc-xb sm" data-il="bond" data-actor="${h.id}">OK</button><button class="osc-xb sm" data-il="bondskip" data-actor="${h.id}">PULAR</button></div>
@@ -259,7 +286,7 @@ export const Interlude = {
     return `<div class="osc-il-own" data-box="${h.id}">
       <div class="osc-xk">${esc(h.name).toUpperCase()}</div>
       ${actForm}${bondForm}
-      <div class="osc-il-row"><input name="focus" placeholder="Momento em Foco: o que ${esc(h.name)} diz ou faz"><button class="osc-xb sm" data-il="focus" data-actor="${h.id}">EM FOCO</button></div>
+      <div class="osc-il-row"><input name="focus" placeholder="O que diz ou faz?" aria-label="Momento em foco de ${esc(h.name)}"><button class="osc-xb sm" data-il="focus" data-actor="${h.id}">EM FOCO</button></div>
     </div>`;
   },
 
@@ -273,9 +300,9 @@ export const Interlude = {
     }
     this._pending = false;
     const s = this.st();
-    this.root.hidden = !s.on;
+    this.root.hidden = !this.visible();
     Shell.refresh();
-    if (!s.on) {
+    if (this.root.hidden) {
       this.root.innerHTML = '';
       Shell.center('interlude', null, false);
       return;
@@ -286,7 +313,7 @@ export const Interlude = {
     const sp = { fabula: 0, ultima: 0, ...(setting('sessionPoints') ?? {}) };
     const f = s.focus ? game.actors.get(s.focus.actorId) : null;
     const focus = f
-      ? `<div class="osc-il-focus"><img src="${esc(f.img)}" alt=""><div class="osc-il-say"><b>${esc(f.name)}</b><p>${esc(s.focus.text)}</p>${gm || f.isOwner ? '<button class="osc-xb sm" data-il="unfocus">ENCERRAR</button>' : ''}</div></div>`
+      ? `<div class="osc-il-focus"><img src="${esc(artOf(f))}" alt=""><div class="osc-il-say"><b>${esc(f.name)}</b><p>${esc(s.focus.text)}</p>${gm || f.isOwner ? '<button class="osc-xb sm" data-il="unfocus">ENCERRAR</button>' : ''}</div></div>`
       : '';
     const restBox = gm
       ? `<div class="osc-il-gm">
@@ -298,12 +325,20 @@ export const Interlude = {
           </div>
         </div>`
       : '';
-    this.root.innerHTML = `<div class="osc-z4 osc-il-panel">
-        <div class="osc-xev-band">INTERLÚDIO · ${PLACES[s.place] ?? ''}</div>
-        <div class="osc-il-heroes">${heroes.map((h) => this._heroCard(h, s)).join('')}</div>
-        ${restBox}
-        ${mine.map((h) => this._ownForms(h, s, heroes)).join('')}
-      </div>${focus}`;
-    Shell.center('interlude', this.root.querySelector('.osc-z4'), true);
+    const selected = mine.find(h => h.id === this.selection);
+    const xp = gm && this.selection === 'exp';
+    const title = xp ? 'Fim da sessão' : selected?.name;
+    const controls = selected ? this._ownForms(selected, s, heroes) : xp ? restBox : '';
+    this.root.innerHTML = `<div class="osc-camp">
+      <section class="osc-camp-rail">
+        <header><strong>${s.rested ? 'Grupo descansado' : 'À luz da fogueira'}</strong>
+        ${gm ? `<button type="button" data-il="choose" data-actor="exp" aria-expanded="${xp}">Fim da sessão · EXP</button>` : ''}</header>
+        <div class="osc-il-heroes">${heroes.map(h => this._heroCard(h, s, mine.includes(h))).join('')}</div>
+        ${mine.length ? '<small>Escolha um retrato para narrar, criar laços ou realizar uma atividade.</small>' : ''}
+      </section>
+      ${controls ? `<section class="osc-camp-sheet"><header><strong>${esc(title)}</strong>
+        <button type="button" data-il="choose" aria-label="Fechar ações">✕</button></header>${controls}</section>` : ''}
+    </div>${focus}`;
+    Shell.center('interlude', null, false);
   },
 };

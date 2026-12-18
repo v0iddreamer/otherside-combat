@@ -1,0 +1,106 @@
+/*
+ * Peça: vida dos inimigos = faixa fina no alto, logo abaixo da faixa de modo (0.28.1). Nunca no centro da cena.
+ * Cada inimigo é um chip de leitura (fundo translúcido, sem borda) com filete à esquerda na cor da patente,
+ * nome Jersey 20 e barra na cor da patente; chefes usam um segmento por turno e mostram os Pontos de Ultima.
+ * Cores de patente fixas (0.9.2): soldado cinza, elite ciano, campeão dourado, vilão menor laranja, vilão magenta, supremo violeta.
+ * A patente também muda a espessura da barra e o selo (não só a cor).
+ */
+#osc-root #osc-stage .osc-banner {
+  position: absolute; left: 50%; top: 56px; translate: -50% 0; transform: none; width: max-content; max-width: 1080px; /* cabe 2 vilões + campeão + grupo numa linha */
+  display: flex; flex-flow: row wrap; justify-content: center; align-items: stretch; gap: var(--u-sp); pointer-events: none;
+}
+#osc-root #osc-stage .osc-minis { display: contents; margin: 0; transform: none; }
+#osc-root #osc-stage .osc-foe {
+  position: relative; box-sizing: border-box; display: flex; flex-direction: column; justify-content: flex-end; gap: 4px; min-width: 150px; max-width: 220px;
+  padding: 4px 10px 6px 12px; transform: none; rotate: none; font-family: var(--t-f-cmd); color: var(--t-ink);
+  background: var(--t-bg); border: 0; box-shadow: none; animation: none;
+  clip-path: polygon(var(--t-cut) 0, 100% 0, 100% calc(100% - var(--t-cut)), calc(100% - var(--t-cut)) 100%, 0 100%, 0 var(--t-cut));
+}
+#osc-root #osc-stage .osc-foe::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--c); }
+#osc-root #osc-stage .osc-foe.is-big { width: 230px; min-width: 0; max-width: none; }
+#osc-root #osc-stage .osc-foe.is-big:is(.t-minor, .t-major, .t-supreme) { width: 310px; }
+#osc-root #osc-stage .osc-foe-row { min-width: 0; }
+#osc-root #osc-stage .osc-foe-txt { flex: 1; }
+#osc-root #osc-stage .osc-foe .osc-foe-row > .osc-foe-bar { min-width: 90px; }
+#osc-root #osc-stage .osc-foe-sub { overflow: hidden; text-overflow: ellipsis; }
+#osc-root #osc-stage .osc-foe-plate, #osc-root #osc-stage .osc-foe.is-small .osc-foe-plate {
+  position: static; display: flex; align-items: baseline; gap: 6px; min-width: 0; padding: 0; margin: 0;
+  background: none; border: 0; box-shadow: none; clip-path: none; animation: none; text-shadow: none; transform: none;
+}
+#osc-root #osc-stage .osc-foe-plate::before, #osc-root #osc-stage .osc-foe-plate::after { display: none; }
+#osc-root #osc-stage .osc-foe-txt { display: flex; flex-direction: column; min-width: 0; }
+#osc-root #osc-stage .osc-foe-badge, #osc-root #osc-stage .osc-foe.t-supreme .osc-foe-badge, #osc-root #osc-stage .osc-foe.t-elite .osc-foe-badge {
+  font-family: var(--t-f-cmd); font-size: var(--u-label); color: var(--c); text-shadow: none; flex: none;
+}
+#osc-root #osc-stage .osc-foe-name, #osc-root #osc-stage .osc-foe.is-small .osc-foe-name,
+#osc-root #osc-stage .osc-foe:is(.t-champion, .t-major, .t-supreme) .osc-foe-name {
+  font-family: var(--t-f-title); font-size: var(--u-name); line-height: 1; letter-spacing: 1px; color: var(--t-ink);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: none; animation: none;
+}
+#osc-root #osc-stage .osc-foe-kind { display: none; } /* a patente está no filete, no selo e na barra; o nome completo fica no tooltip do mestre */
+#osc-root #osc-stage .osc-foe-sub { font-family: var(--t-f-cmd); font-size: var(--u-label); letter-spacing: 2px; line-height: 1.1; color: var(--c); white-space: nowrap; }
+#osc-root #osc-stage .osc-foe-row { display: flex; align-items: center; gap: var(--u-sp); margin: 0; }
+#osc-root #osc-stage .osc-foe-bar, #osc-root #osc-stage .osc-foe.t-supreme .osc-foe-bar {
+  display: flex; gap: 3px; flex: none; width: 100%; min-width: 0; padding: 0; border: 0; box-shadow: none; background: none;
+}
+#osc-root #osc-stage .osc-foe .osc-foe-row > .osc-foe-bar { flex: 1; width: auto; }
+/* chip pequeno: nome em cima; barra e números na linha de baixo */
+#osc-root #osc-stage .osc-foe.is-small { display: grid; grid-template-columns: 1fr auto; column-gap: var(--u-sp); row-gap: 4px; align-items: center; }
+#osc-root #osc-stage .osc-foe.is-small .osc-foe-plate { grid-column: 1 / -1; justify-content: flex-start; }
+#osc-root #osc-stage .osc-foe .osc-seg {
+  position: relative; display: block; flex: 1; width: auto; height: var(--bar, 6px); overflow: hidden;
+  background: rgba(255, 255, 255, .12); transform: none; clip-path: none; outline: 0; box-shadow: none;
+}
+#osc-root #osc-stage .osc-foe .osc-seg::before, #osc-root #osc-stage .osc-foe .osc-seg::after, #osc-root #osc-stage .osc-foe .osc-seg i::after { display: none; }
+#osc-root #osc-stage .osc-foe .osc-seg i { background: var(--c); box-shadow: none; }
+#osc-root #osc-stage .osc-foe .osc-seg b { background: #fff; opacity: .7; }
+#osc-root #osc-stage .osc-foe-nums { font-family: var(--t-f-cmd); font-size: var(--u-label); letter-spacing: 1px; color: var(--t-dim); text-shadow: none; flex: none; }
+#osc-root #osc-stage .osc-ultima { font-family: var(--t-f-cmd); font-size: var(--u-label); letter-spacing: 2px; gap: 4px; color: var(--sem-warn, #ffd23f); flex: none; }
+#osc-root #osc-stage .osc-ultima i { width: 10px; height: 10px; border: 2px solid var(--sem-warn, #ffd23f); }
+#osc-root #osc-stage .osc-ultima i.on { background: var(--sem-warn, #ffd23f); }
+
+/* patentes: cor fixa + espessura da barra */
+#osc-root #osc-stage .osc-foe.t-soldier { --c: #d6dbe6; --bar: 6px; }
+#osc-root #osc-stage .osc-foe.t-elite { --c: #22f0ff; --bar: 8px; }
+#osc-root #osc-stage .osc-foe.t-champion { --c: #ffc94a; --bar: 10px; }
+#osc-root #osc-stage .osc-foe.t-minor { --c: #ff7a3d; --bar: 10px; }
+#osc-root #osc-stage .osc-foe.t-major { --c: #ff2bd6; --bar: 12px; }
+#osc-root #osc-stage .osc-foe.t-supreme { --c: #c58bff; --bar: 12px; }
+#osc-root #osc-stage .osc-foe.t-supreme .osc-foe-bar { box-shadow: -2px 0 0 #ff2bd6, 2px 0 0 #22f0ff; } /* assinatura RGB só no supremo */
+
+/* estados */
+#osc-root #osc-stage .osc-foe.is-active { background: color-mix(in srgb, var(--c) 18%, var(--t-bg)); }
+#osc-root #osc-stage .osc-foe.is-active .osc-foe-name::before { content: "▶ "; color: var(--c); }
+#osc-root #osc-stage .osc-foe.is-ko { opacity: .45; filter: grayscale(1); }
+#osc-root #osc-stage .osc-foe.is-ko .osc-foe-name { text-decoration: line-through; }
+
+/* ---- hierarquia (Luan 0.9/0.9.2: o estilo cresce com a patente) ---- */
+#osc-root #osc-stage .osc-foe.t-champion .osc-foe-name { font-size: 24px; }
+#osc-root #osc-stage .osc-foe.t-minor .osc-foe-name { font-size: 28px; }
+#osc-root #osc-stage .osc-foe.t-major .osc-foe-name { font-size: 32px; }
+#osc-root #osc-stage .osc-foe.t-supreme .osc-foe-name { font-size: 36px; }
+/* vilões = banner: bloco maior que abre a faixa, inclinado, RGB no nome; altura máx. 1,5× um chip */
+#osc-root #osc-stage .osc-foe.is-big:is(.t-minor, .t-major, .t-supreme) {
+  order: -1; transform: skewX(var(--t-skew-act)); max-height: 102px; padding: 6px 14px 8px 16px;
+  background: color-mix(in srgb, var(--c) 14%, var(--t-bg));
+}
+#osc-root #osc-stage .osc-foe.is-big.t-supreme { transform: skewX(var(--t-skew-hot)); animation: osc-foe-sglow 2s ease-in-out infinite; }
+#osc-root #osc-stage .osc-foe.is-big:is(.t-minor, .t-major, .t-supreme) .osc-foe-name { text-shadow: -2px 0 rgba(255, 43, 214, .85), 2px 0 rgba(34, 240, 255, .85); }
+@keyframes osc-foe-sglow { 0%, 100% { filter: none; } 50% { filter: drop-shadow(0 0 8px color-mix(in srgb, var(--c) 30%, transparent)); } }
+#osc-root[data-calm="1"] #osc-stage .osc-foe.is-big.t-supreme { animation: none; }
+/* Pontos de Ultima maiores */
+#osc-root #osc-stage .osc-foe-top { display: flex; align-items: center; gap: var(--u-sp); min-width: 0; }
+#osc-root #osc-stage .osc-foe-top .osc-foe-sub { flex: 1; min-width: 0; }
+#osc-root #osc-stage .osc-ultima { font-size: var(--u-label); letter-spacing: 2px; }
+#osc-root #osc-stage .osc-ultima i { width: 14px; height: 14px; }
+/* grupo de comuns: NOME ×N + mini-barras empilhadas */
+#osc-root #osc-stage .osc-foe.is-group { display: flex; align-items: stretch; min-width: 170px; }
+#osc-root #osc-stage .osc-foe-count { font-family: var(--t-f-cmd); font-size: var(--u-label); letter-spacing: 1px; color: var(--c); }
+#osc-root #osc-stage .osc-foe-minis { display: flex; flex-direction: column; gap: 3px; }
+#osc-root #osc-stage .osc-foe-mini { display: grid; grid-template-columns: 10px 1fr auto; align-items: center; gap: 6px; }
+#osc-root #osc-stage .osc-foe-mini::before { content: ""; }
+#osc-root #osc-stage .osc-foe-mini.is-active::before { content: "▶"; font-size: 10px; color: var(--c); }
+#osc-root #osc-stage .osc-foe-mini .osc-seg { height: 5px; }
+#osc-root #osc-stage .osc-foe-mini small { font-family: var(--t-f-cmd); font-size: var(--u-label); color: var(--t-dim); letter-spacing: 1px; }
+#osc-root #osc-stage .osc-foe-mini.is-ko { opacity: .4; }
+#osc-root #osc-stage .osc-foe.is-big.t-supreme { width: 350px; }

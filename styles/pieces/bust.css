@@ -1,0 +1,53 @@
+/*
+ * Peça: retrato do herói da vez (canto de baixo à esquerda do palco). 0.28.1, tema por variáveis.
+ * Forma: quadro quadrado inclinado na cor do herói, canto cortado, borda 3 + brilho; a cabeça pode passar da borda de cima.
+ * Placa: "VEZ DE" rótulo 14 · nome Jersey 36 · Identidade leitura 16 (até 2 linhas), sem cortar.
+ * Sem arte: silhueta na cor do herói com a inicial, na metade do tamanho.
+ */
+#osc-root #osc-stage .osc-bust-band, #osc-root #osc-stage .osc-bust-glow, #osc-root #osc-stage .osc-bust-tag { display: none; }
+/* o brilho fica no invólucro: drop-shadow segue o recorte do quadro (no próprio quadro o clip-path cortaria) */
+#osc-root #osc-stage .osc-bust-fwrap { position: absolute; inset: 0; pointer-events: none; filter: drop-shadow(0 0 var(--t-glow) var(--t-hot)); }
+#osc-root #osc-stage .osc-bust.is-in .osc-bust-fwrap { animation: osc-frame-in .45s cubic-bezier(.2, .8, .2, 1) both; }
+#osc-root #osc-stage .osc-bust-frame {
+  animation: none; left: 0; bottom: 64px; width: 300px; height: 260px; transform: skewX(var(--t-skew-act)); transform-origin: 50% 100%;
+  border: 0; box-shadow: none; padding: var(--t-bw-on); background: var(--t-hot);
+  clip-path: polygon(var(--t-cut) 0, 100% 0, 100% calc(100% - var(--t-cut)), calc(100% - var(--t-cut)) 100%, 0 100%, 0 var(--t-cut));
+}
+#osc-root #osc-stage .osc-bust-frame::before {
+  content: ""; position: absolute; inset: var(--t-bw-on); width: auto; height: auto; border: 0; left: var(--t-bw-on); top: var(--t-bw-on);
+  background: repeating-linear-gradient(0deg, rgba(0, 0, 0, .06) 0 2px, rgba(255, 255, 255, .06) 2px 3px, transparent 3px 5px), /* scanline, assinatura Otherside */
+    radial-gradient(120% 90% at 30% 100%, color-mix(in srgb, var(--t-hot) 45%, transparent), transparent 70%), var(--t-ink-dark);
+  clip-path: polygon(calc(var(--t-cut) - 1px) 0, 100% 0, 100% calc(100% - var(--t-cut) + 1px), calc(100% - var(--t-cut) + 1px) 100%, 0 100%, 0 calc(var(--t-cut) - 1px));
+}
+#osc-root #osc-stage .osc-bust-frame::after { display: none; }
+#osc-root #osc-stage .osc-bust-win { left: 0; bottom: 64px; width: 300px; height: 300px; clip-path: polygon(calc(16px) -40%, calc(100% + 16px) -40%, 100% 100%, 0 100%); }
+/* placa */
+#osc-root #osc-stage .osc-bust-plate {
+  left: 0; bottom: 0; min-width: 0; max-width: 320px; padding: 4px 14px 6px 12px; transform: skewX(var(--t-skew-act));
+  background: linear-gradient(var(--t-bg-act), var(--t-bg-act)), var(--t-ink-dark); border: 0; border-left: var(--t-bw-on) solid var(--t-hot); box-shadow: none;
+}
+#osc-root #osc-stage .osc-bp-kick { font-family: var(--t-f-cmd); font-size: var(--u-label); letter-spacing: 2px; color: var(--t-hot); }
+#osc-root #osc-stage .osc-bp-name, #osc-root #osc-stage .osc-bp-name.is-sm, #osc-root #osc-stage .osc-bp-name.is-xs {
+  font-family: var(--t-f-title); font-size: var(--u-title); line-height: 1; letter-spacing: 1px; color: var(--t-ink); overflow: visible; text-shadow: none;
+}
+#osc-root #osc-stage .osc-bp-name.is-xs { font-size: 28px; } /* > 16 letras: nunca cortar */
+#osc-root #osc-stage .osc-bp-line { font-family: var(--t-f-read); font-size: var(--u-read); font-style: normal; letter-spacing: 0; line-height: 1.3; color: var(--t-dim); -webkit-line-clamp: 2; }
+#osc-root #osc-stage .osc-bust.is-crisis .osc-bust-plate { border-left-color: var(--sem-danger, #ff5a36); }
+#osc-root #osc-stage .osc-bust.is-crisis .osc-bp-kick::after { color: var(--sem-danger, #ff5a36); }
+/* sem arte */
+#osc-root #osc-stage .osc-bust.is-noart .osc-bust-img { display: none; }
+#osc-root #osc-stage .osc-bust.is-noart .osc-bust-frame { left: 75px; bottom: 70px; width: 150px; height: 150px; }
+#osc-root #osc-stage .osc-bust.is-noart .osc-bust-win { left: 75px; bottom: 70px; width: 150px; height: 150px; clip-path: none; overflow: hidden; }
+#osc-root #osc-stage .osc-bust.is-noart .osc-bust-win::before { /* silhueta */
+  content: ""; position: absolute; left: 50%; bottom: 0; width: 110px; height: 120px; translate: -50% 0;
+  background: color-mix(in srgb, var(--t-hot) 55%, var(--t-ink-dark));
+  clip-path: path('M55 0 C78 0 90 18 90 38 C90 58 78 70 55 70 C32 70 20 58 20 38 C20 18 32 0 55 0 Z M0 120 C0 92 22 76 55 76 C88 76 110 92 110 120 Z');
+}
+#osc-root #osc-stage .osc-bust.is-noart .osc-bust-win::after {
+  content: var(--ini, "?"); position: absolute; inset: auto 0 46px 0; text-align: center;
+  font-family: var(--t-f-title); font-size: 40px; line-height: 1; color: var(--t-ink-dark);
+}
+/* RGB no nome só quando o retrato entra (~600 ms), depois limpo */
+#osc-root #osc-stage .osc-bust.is-in .osc-bp-name { animation: osc-bp-rgb 600ms steps(6, end) both; }
+@keyframes osc-bp-rgb { 0%, 80% { text-shadow: -2px 0 rgba(255, 43, 214, .9), 2px 0 rgba(34, 240, 255, .9); } 100% { text-shadow: none; } }
+#osc-root[data-calm="1"] #osc-stage .osc-bust.is-in .osc-bp-name { animation: none; }

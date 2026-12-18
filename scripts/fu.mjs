@@ -713,6 +713,8 @@ export function chatTargetActions(msgId) {
         tip: a.dataset.tooltip ?? '',
         name: actor?.name ?? tgt?.textContent?.trim()?.split('\n')[0] ?? '?',
         result: tgt?.classList.contains('hit') ? 'hit' : tgt?.classList.contains('miss') ? 'miss' : null,
+        // "Acerto vs 10" / "Erro vs 10" (chat-actions.hbs do FU): guardamos só a defesa
+        vs: Number((tgt?.querySelector('.endcap span')?.textContent ?? '').trim().match(/(\d+)\s*$/)?.[1]) || null,
       });
     }
   }
@@ -728,4 +730,21 @@ export function runChatTargetAction(msgId, action, uuid, { shift = false } = {})
     return true;
   }
   return false;
+}
+
+/**
+ * Resumo do card do FU (0.28.1, Luan: o painel tem que ler como o card do chat).
+ * Precisão "8 vs DEF" (chat-accuracy-check.hbs) e dano total + tipo (chat-check-damage.hbs).
+ */
+export function chatCheckSummary(msgId) {
+  for (const node of chatNodes(msgId)) {
+    const accEl = node.querySelector('header .total:not(.damageType):not(.target)');
+    const dmgEl = node.querySelector('label.total.damageType');
+    if (!accEl && !dmgEl) continue;
+    const acc = accEl?.textContent?.replace(/\s+/g, ' ').trim() || '';
+    const dmg = Number(dmgEl?.textContent?.replace(/\D+/g, ' ').trim().split(' ')[0]) || null;
+    const dmgType = dmgEl?.querySelector('i[data-tooltip]')?.dataset.tooltip ?? '';
+    return { acc, dmg, dmgType };
+  }
+  return { acc: '', dmg: null, dmgType: '' };
 }

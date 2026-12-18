@@ -10,6 +10,7 @@
  * O que só um token de verdade faz (tremer, esquivar, "dash" do sprite) é pulado para o herói sem token:
  * essas partes da sequência ganham playIf(false).
  */
+import { attackRate } from './settings.mjs';
 import { MODULE_ID, warn } from './util.mjs';
 import { recentTargets } from './fu.mjs';
 import { wrap } from './core/patches.mjs';
@@ -84,6 +85,11 @@ function patchSequencer() {
       if (inFile === NONE) {
         this._playIf = false;
         return file.call(this, 'icons/svg/mystery-man.svg', ...rest);
+      }
+      // Limitar a mudança aos efeitos de ação criados pelo Azure, inclusive após await.
+      if (game.combat?.started && Date.now() - lastEventAt < 4000 &&
+          typeof this.playbackRate === 'function' && new Error().stack?.includes('/' + AZURE + '/')) {
+        try { this.playbackRate(attackRate()); } catch (err) { quiet('azure-speed', err); }
       }
       return file.call(this, inFile, ...rest);
     });

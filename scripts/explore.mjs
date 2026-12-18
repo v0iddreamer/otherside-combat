@@ -14,7 +14,8 @@ import { Shell } from './features/shell/shell.mjs';
 import { MODULE_ID, esc, setting, isStreamUser } from './util.mjs';
 import { TERRAINS, DEFAULT_TERRAIN, DICE, THREAT, partyHeroes, travelMods, finalDie, hazardDamage } from './explore-travel.mjs';
 import { ideaTable, HAZARD_RULE, DISCOVERY_RULE } from './explore-tables.mjs';
-import { Bus } from './core/bus.mjs';
+import { stageScene, enterScene, clearArena, fillEncounterHP, formation } from './scenes.mjs';
+import { Bus, isActiveGM } from './core/bus.mjs';
 import { Encounters, DUNGEON, diffForDie } from './features/encounters/encounter.mjs';
 import { TravelEvents } from './features/travel-events/travel-events.mjs';
 import { quiet } from './core/log.mjs';
@@ -130,7 +131,10 @@ export const Explore = {
 
     Hooks.on(`${MODULE_ID}.toggleMap`, (scene) => this.toggle(scene));
     // 0.27.0: descanso feito no Interlúdio também pula para a manhã no mapa
-    Hooks.on(`${MODULE_ID}.interludeRest`, () => this.isMap() && game.user.isGM && this.rest());
+    Hooks.on(`${MODULE_ID}.interludeRest`, (id) => {
+      const origin = id ? game.scenes.get(id) : canvas.scene;
+      if (game.user.isGM && origin?.getFlag(MODULE_ID, FLAG)?.on) this.rest(origin);
+    });
     Bus.on(['xvote', 'xcount', 'xclear', 'xevent', 'xclose', 'xpan'], (msg) => this._onSocket(msg));
     Hooks.on('canvasReady', () => {
       this.votes.clear();
@@ -297,8 +301,8 @@ export const Explore = {
     const all = j?.getFlag(MODULE_ID, 'content') ?? {};
     return k ? all[k] ?? null : all;
   },
-  async setContent(k, data) {
-    const j = await this.journal(canvas.scene, true);
+  async setContent(k, data, scene = canvas.scene) {
+    const j = await this.journal(scene, true);
     if (!j) return;
     // 0.25.0: grava só a chave do hexágono (regra 3 da arquitetura: nunca apagar e regravar a flag inteira)
     await j.update({ [`flags.${MODULE_ID}.content.-=${k}`]: null });
@@ -884,11 +888,14 @@ export const Explore = {
     const actors = await Encounters.materialize(enc);
     if (!actors.length) return ui.notifications.warn('Otherside: não consegui criar as criaturas do encontro.');
     const rooms = d.dg.rooms.map((x, i) => (i === d.dg.cur ? { ...x, done: true } : x));
-    await this._dgSave(d.k, d.ct, { ...d.dg, rooms });
-    await game.settings.set(MODULE_ID, 'exploreReturn', { scene: canvas.scene.id, k: d.k });
-    await this._log(`Combate na masmorra: ${[...new Set(enc.entries.map((x) => x.name))].join(', ')}`);
+    const origin = canvas.scene;
+    const log = [...this.state().log, { ...this._now(), txt: `Combate na masmorra: ${[...new Set(enc.entries.map(x => x.name))].join(', ')}` }].slice(-40);
+    await game.settings.set(MODULE_ID, 'exploreReturn', { scene: origin.id, k: d.k });
+    await this._startCombat({ type: 'combate', name: 'Masmorra', actors, generated: true, place: enc.place, night: enc.night }, null, d.k);
+    const dg = { ...d.dg, rooms };
+    await this.setContent(d.k, { ...d.ct, dg }, origin);
+    await this.save({ log, dg: Dungeons.pub(dg, d.k, d.ct.name) }, origin);
     this.dgx = { ...this.dgx, enc: null };
-    return this._startCombat({ type: 'combate', name: 'Masmorra', actors, place: enc.place, night: enc.night }, null, d.k);
   },
   async _dgNote(v) {
     const d = this._dgCt();
@@ -953,7 +960,8 @@ export const Explore = {
     for (const c of nowFull) {
       await ChatMessage.create({ speaker: { alias: 'Masmorra' }, content: `<div class="osc-exp-chat"><b>RELÓGIO CHEIO: ${esc(c.name)}</b><p>A ameaça acontece por completo agora.</p></div>` });
     }
-    return this._dgSave(k, ct, dg);
+    await this._dgSave(k, ct, dg);
+    if (a === 'dg-rest') Hooks.callAll(`${MODULE_ID}.interlude`, 'ermos');
   },
   _dgReward() {
     const heroes = this.heroes();
@@ -1125,12 +1133,13 @@ export const Explore = {
     const actors = await Encounters.materialize(enc);
     if (!actors.length) return ui.notifications.warn('Otherside: não consegui criar as criaturas do encontro.');
     const { k, ct } = e;
-    this.closeEvent();
-    await game.settings.set(MODULE_ID, 'exploreReturn', { scene: canvas.scene.id, k });
-    if (ct && ct.once !== false) await this.setContent(k, { ...ct, done: true });
+    const origin = canvas.scene;
     const log = [...this.state().log, { ...this._now(), txt: `Combate: ${[...new Set(enc.entries.map((x) => x.name))].join(', ')}` }].slice(-40);
-    await this.save({ log });
-    return this._startCombat({ type: 'combate', name: 'Encontro', actors, place: enc.place, night: enc.night }, null, k);
+    await game.settings.set(MODULE_ID, 'exploreReturn', { scene: origin.id, k });
+    this.closeEvent();
+    await this._startCombat({ type: 'combate', name: 'Encontro', actors, generated: true, place: enc.place, night: enc.night }, null, k);
+    if (ct && ct.once !== false) await this.setContent(k, { ...ct, done: true }, origin);
+    await this.save({ log }, origin);
   },
   _showEvent(ev) {
     this.event = { ...(this.event ?? {}), ...ev };
@@ -1187,12 +1196,14 @@ export const Explore = {
       const u = Encounters.battleScene(ct.place ?? this.terrainOf(k), ct.night ?? this.clock().per >= 2);
       scene = u ? await fromUuid(u).catch(() => null) : null;
     }
-    scene ??= canvas.scene;
-    if (scene.id !== canvas.scene.id) {
-      const ready = new Promise((res) => Hooks.once('canvasReady', res));
-      await scene.activate();
-      await ready;
-    }
+    // combate nunca acontece no mapa de região: sem cena cadastrada (ou a do mapa) → arena do módulo (estrutura da V2)
+    const heroes = this.heroes();
+    const origin = canvas.scene;
+    if (scene?.documentName !== 'Scene' || scene.id === origin.id || scene.pack || scene.getFlag?.(MODULE_ID, FLAG)?.on) scene = await stageScene('arena');
+    if (scene.id === origin.id) throw Error('Escolha uma arena diferente do mapa.');
+    await clearArena(scene);
+    await enterScene(scene);
+    if (canvas.scene.id !== scene.id) throw Error('A arena não está ativa.');
     const r = canvas.dimensions.sceneRect;
     const actors = [];
     for (const u of ct.actors ?? []) {
@@ -1205,16 +1216,19 @@ export const Explore = {
       }
       if (a) actors.push(a);
     }
-    const docs = [];
-    actors.forEach((a, i) => {
-      const x = r.x + r.width * 0.62 + (i % 2) * canvas.grid.size * 1.2;
-      const y = r.y + r.height * 0.3 + i * canvas.grid.size * 0.9;
-      docs.push(a.getTokenDocument({ x, y, hidden: false }));
-    });
-    const tds = await Promise.all(docs);
-    const tokens = tds.length ? await scene.createEmbeddedDocuments('Token', tds.map((t) => t.toObject())) : [];
-    const combat = await Combat.create({ scene: scene.id, active: true });
-    const heroes = this.heroes();
+    if (ct.generated && !actors.length) throw Error('Não foi possível carregar os inimigos.');
+    const docs = await Promise.all(actors.map(async (actor, i) => {
+      const pos = formation(r, i, actors.length, canvas.grid.size);
+      const doc = await actor.getTokenDocument({ ...pos, hidden: false });
+      const data = doc.toObject();
+      if (ct.generated) data.actorLink = false;
+      foundry.utils.setProperty(data, `flags.${MODULE_ID}.spawned`, true);
+      return data;
+    }));
+    const tokens = docs.length ? await scene.createEmbeddedDocuments('Token', docs) : [];
+    if (ct.generated) await fillEncounterHP(tokens);
+    const combat = await Combat.create({ scene: scene.id, active: true,
+      flags: { [MODULE_ID]: { origin: origin.id } } });
     const list = [
       ...heroes.map((a) => {
         const tk = scene.tokens.find((t) => t.actorId === a.id);
@@ -1225,24 +1239,23 @@ export const Explore = {
     if (list.length) await combat.createEmbeddedDocuments('Combatant', list);
     await combat.startCombat();
   },
+  /** Cena de batalha padrão: marcada com a flag defaultBattle; criada vazia (escura, sem grade) se não existir. */
+
   async _afterCombat(combat) {
-    if (!game.user.isGM) return;
-    const ret = setting('exploreReturn') ?? {};
-    if (!ret.scene || combat?.scene?.id === ret.scene) return;
+    if (!isActiveGM()) return;
+    const origin = combat.getFlag(MODULE_ID, 'origin');
+    const arena = combat.scene?.id;
+    if (!origin || !arena) return;
     setTimeout(() => {
-      if (!game.combat?.started) this.goBack();
+      if (canvas.scene?.id === arena && setting('exploreReturn')?.scene === origin && !game.combat?.started) this.goBack();
     }, 8000);
   },
   async goBack() {
     const ret = setting('exploreReturn') ?? {};
     const scene = game.scenes.get(ret.scene);
     if (!scene || !game.user.isGM) return;
+    await enterScene(scene);
     await game.settings.set(MODULE_ID, 'exploreReturn', {});
-    if (scene.id !== canvas.scene?.id) {
-      const ready = new Promise((res) => Hooks.once('canvasReady', res));
-      await scene.activate();
-      await ready;
-    }
     const t = this.partyToken();
     if (t) this._emitPan(t.center, 1);
   },
@@ -1258,14 +1271,14 @@ export const Explore = {
     if (!game.user.isGM) return;
     await game.time.advance(hours * HOUR);
   },
-  async rest() {
+  async rest(scene = canvas.scene) {
     if (!game.user.isGM) return;
-    const st = this.state();
+    const st = this.state(scene);
     const dt = Math.max(0, game.time.worldTime - st.t0);
     const next = Math.ceil((dt + 1) / (24 * HOUR)) * 24 * HOUR;
     await game.time.advance(next - dt);
-    const log = [...st.log, { ...this._now(), txt: 'Descanso: começa um novo dia' }].slice(-40);
-    await this.save({ carto: false, log, legs: 0 });
+    const log = [...st.log, { d: Math.floor(next / (24 * HOUR)) + 1, p: 0, txt: 'Descanso: começa um novo dia' }].slice(-40);
+    await this.save({ carto: false, log, legs: 0 }, scene);
   },
 
   /* ------------------------------------------------------------ socket */
@@ -1293,7 +1306,7 @@ export const Explore = {
   },
 
   /* ------------------------------------------------------------ HUD */
-  _onClick(ev) {
+  async _onClick(ev) {
     const b = ev.target.closest?.('[data-x]');
     if (!b) return;
     const a = b.dataset.x;
@@ -1319,7 +1332,7 @@ export const Explore = {
     if (a === 'battle' && gm) return this.battleDialog();
     if (a === 'lock' && gm) return this.save({ locked: !this.state().locked });
     if (a === 'period' && gm) return this.advance(6);
-    if (a === 'rest' && gm) return this.rest();
+    if (a === 'rest' && gm) return Hooks.callAll(`${MODULE_ID}.interlude`, 'ermos');
     if (a === 'interlude' && gm) return Hooks.call(`${MODULE_ID}.interlude`, this.partyHex() && this.terrainOf(this.partyHex()) === 'assentamento' ? 'assentamento' : 'ermos');
     if (a === 'roll' && gm) {
       const here = this.partyHex();
@@ -1345,7 +1358,13 @@ export const Explore = {
     if ((a === 'enc-new' || a === 'enc-re') && gm) return this._buildEnc();
     if (a === 'enc-diff' && gm) return this._buildEnc({ diff: b.dataset.v });
     if (a === 'enc-place' && gm) return this._buildEnc({ place: this.event?.enc?.place === DUNGEON ? this.terrainOf(this.event.k) : DUNGEON });
-    if (a === 'enc-go' && gm) return this._fightEnc();
+    if (a === 'enc-go' && gm && !this._launching) {
+      this._launching = true;
+      try { await this._fightEnc(); }
+      catch (err) { ui.notifications.error('OtherSide · ' + err.message); }
+      finally { this._launching = false; }
+      return;
+    }
     if (a.startsWith('te-') && gm && this._te()) return this._teAction(a, b);
     if (a === 'dg-enter' && gm) return this.enterDungeon(b.dataset.v);
     if (a.startsWith('dg-') && gm) return this._dgAction(a, b);
@@ -1378,7 +1397,7 @@ export const Explore = {
     const ret = setting('exploreReturn') ?? {};
     const map = this.isMap();
     const combat = game.combat?.started && game.combat?.scene?.id === canvas?.scene?.id;
-    const showBack = game.user.isGM && !map && ret.scene && !combat;
+    const showBack = canvas.scene?.getFlag(MODULE_ID, "stageKind") !== "camp" && game.user.isGM && !map && ret.scene && !combat;
     if (!map && !showBack) {
       this.root.hidden = true;
       Shell.center('explore', null, false);
@@ -1424,7 +1443,7 @@ export const Explore = {
     const voteLine = st.dg
       ? '<div class="osc-xvote lock">DENTRO DA MASMORRA · A VIAGEM ESPERA</div>'
       : st.locked
-      ? '<div class="osc-xvote lock">MAPA TRAVADO PELO MESTRE</div>'
+      ? (gm ? '' : '<div class="osc-xvote lock">MAPA TRAVADO PELO MESTRE</div>') // 0.28.1: o mestre já vê DESTRAVAR na barra dele
       : this.countdown
         ? `<div class="osc-xvote go">MAIORIA · ANDA EM <span data-cd="vote">${cd}</span> s</div>`
         : `<div class="osc-xvote">${gm ? 'CLIQUE NUM VIZINHO PARA MOVER (DESEMPATE)' : this.votes.has(game.user.id) ? 'VOTO DADO · CLIQUE DE NOVO PARA TIRAR' : 'CLIQUE NUM HEXÁGONO VIZINHO PARA VOTAR'} · ${this.votes.size}/${voters}</div>`;
@@ -1527,19 +1546,20 @@ export const Explore = {
       active: () => on() && !this.state().dg,
       strip: () => {
         const clk = this.clock();
-        return { label: `EXPLORAÇÃO · ${(canvas.scene.navName || canvas.scene.name || '').toUpperCase()}`, right: `${clk.per <= 1 ? '☀' : '☾'} DIA ${clk.day} · ${clk.label}` };
+        const scene = canvas.scene.navName || canvas.scene.name || '';
+        return { scene, label: `EXPLORAÇÃO · ${scene.toUpperCase()}`, right: `${clk.per <= 1 ? '☀' : '☾'} DIA ${clk.day} · ${clk.label}` };
       },
       gm: () => {
         const st = this.state();
         return {
           title: 'EXPLORAÇÃO',
           items: [
-            { x: 'roll', label: 'ROLAR VIAGEM', main: true },
-            { x: 'period', label: 'AVANÇAR PERÍODO' },
-            { x: 'rest', label: 'DESCANSO → MANHÃ' },
-            { x: 'editor', label: this.editor ? '✎ EDITOR ✓' : '✎ EDITOR', on: this.editor },
-            { x: 'lock', label: st.locked ? 'DESTRAVAR MAPA' : 'TRAVAR MAPA', on: st.locked },
-            { x: 'asplayer', label: this.asPlayer ? 'VER COMO MESTRE' : 'VER COMO JOGADOR', on: this.asPlayer },
+            { x: 'roll', label: 'ROLAR VIAGEM', main: true, group: 'viagem' },
+            { x: 'period', label: 'AVANÇAR PERÍODO', group: 'viagem' },
+            { x: 'rest', label: 'ACAMPAR', group: 'viagem' },
+            { x: 'editor', label: '✎ EDITOR', on: this.editor, toggle: true, group: 'mapa' },
+            { x: 'lock', label: st.locked ? 'DESTRAVAR MAPA' : 'TRAVAR MAPA', on: st.locked, toggle: true, group: 'mapa' },
+            { x: 'asplayer', label: this.asPlayer ? 'VER COMO MESTRE' : 'VER COMO JOGADOR', on: this.asPlayer, toggle: true, group: 'mapa' },
           ],
         };
       },

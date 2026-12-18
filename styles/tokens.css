@@ -15,14 +15,26 @@
   --sem-ink: #ffffff;
   --sem-dim: #b9b4d6;
 
-  /* letra: no máximo 3 tamanhos por tela (+ o comando aberto). Piso de 18 px a 1080p. */
-  --fs-1: 20px;  /* texto de leitura */
-  --fs-2: 28px;  /* comandos e números */
-  --fs-3: 44px;  /* títulos e nomes */
-  --fs-hot: 36px; /* só o comando aberto */
+  /* escala: --ui-s é a mesma do palco do combate (stage.mjs #fit), escrita pelo JS.
+     Todo tamanho da casca é "px do palco" × --ui-s, para a exploração e o combate terem o mesmo tamanho. */
+  --ui-s: 1;
+  /* letra: no máximo 3 tamanhos por tela (+ o comando aberto). 0.28.1: os 20/28/44 do mockup ficaram
+     o dobro do texto do Foundry na tela real; agora 15/19/28 px do palco. */
+  --fs-1: calc(15px * var(--ui-s));  /* texto de leitura */
+  --fs-2: calc(19px * var(--ui-s));  /* comandos e números */
+  --fs-3: calc(28px * var(--ui-s));  /* títulos e nomes */
+  --fs-hot: calc(24px * var(--ui-s)); /* só o comando aberto */
+
+  /* identidade da Interface: fixa, NÃO vem do tema (0.28.1; temas decididos pela Direção Artística).
+     Uma fonte por função: --if-px comandos/rótulos/números, --if-read frases, --if-title só títulos de momento. */
+  --if-a: #ff2bd6;   /* rosa: ativo, principal */
+  --if-b: #22f0ff;   /* ciano: borda, informação */
+  --if-px: 'OSC VT', VT323, monospace;
+  --if-read: 'OSC Mono', 'Share Tech Mono', monospace;
+  --if-title: 'OSC Jersey', 'Jersey 10', sans-serif;
 
   /* espaço: unidade de 8 px */
-  --sp: 8px;
+  --sp: calc(8px * var(--ui-s));
 
   /* moldura única: canto cortado de 8 px (sup. esq. e inf. dir.), borda de 2 px */
   --cut: 8px;
