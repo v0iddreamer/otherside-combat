@@ -638,3 +638,40 @@ export async function gainIP(actor, n) {
   await actor.update({ 'system.resources.ip.value': numOr(ip.value, 0) + add });
   return add;
 }
+
+/* ------------------------------------------------------------ 0.27.0: Interlúdio */
+
+/** Pares de emoção de um Laço (LB p.56): uma de cada par, no máximo 3. */
+export const BOND_PAIRS = {
+  admInf: [['admiration', 'Admiração'], ['inferiority', 'Inferioridade']],
+  loyMis: [['loyalty', 'Lealdade'], ['mistrust', 'Desconfiança']],
+  affHat: [['affection', 'Afeto'], ['hatred', 'Ódio']],
+};
+export const BOND_MAX = 6;
+export const emotionPt = (v) => Object.values(BOND_PAIRS).flat().find(([k]) => k === v)?.[1] ?? v;
+
+/** Laços como objetos simples { name, admInf, loyMis, affHat, bonus }. */
+export function bondsOf(actor) {
+  return (actor?.system?.bonds ?? []).map((b) => ({ name: b.name ?? '', admInf: b.admInf ?? '', loyMis: b.loyMis ?? '', affHat: b.affHat ?? '', bonus: b.bonus ?? null }));
+}
+export async function writeBonds(actor, bonds) {
+  await actor.update({ 'system.bonds': bonds.slice(0, BOND_MAX) });
+}
+
+/** Atividades de Acampamento (regra opcional do Natural Fantasy p.130): itens optionalFeature do tipo campActivity. */
+export function campActivitiesOf(actor) {
+  return (actor?.items ?? [])
+    .filter((i) => i.type === 'optionalFeature' && String(i.system?.data?.type ?? i.system?.optionalType ?? '').includes('campActivity'))
+    .map((i) => ({ id: i.id, name: i.name, desc: String(i.system?.data?.description ?? i.system?.description ?? '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() }));
+}
+
+/** Pontos de Fabula (heróis) ou de Ultima (vilões): o sistema guarda os dois em resources.fp. */
+export const fpOf = (actor) => numOr(actor?.system?.resources?.fp?.value, 0);
+export const isVillain = (actor) => actor?.type === 'npc' && !!actor.system?.villain?.value;
+
+/** Soma EXP (LB p.226). */
+export async function addExp(actor, n) {
+  const v = numOr(actor?.system?.resources?.exp?.value, 0);
+  await actor.update({ 'system.resources.exp.value': v + n });
+  return v + n;
+}

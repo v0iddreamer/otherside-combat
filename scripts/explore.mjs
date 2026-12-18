@@ -127,6 +127,8 @@ export const Explore = {
     }
 
     Hooks.on(`${MODULE_ID}.toggleMap`, (scene) => this.toggle(scene));
+    // 0.27.0: descanso feito no Interlúdio também pula para a manhã no mapa
+    Hooks.on(`${MODULE_ID}.interludeRest`, () => this.isMap() && game.user.isGM && this.rest());
     Bus.on(['xvote', 'xcount', 'xclear', 'xevent', 'xclose', 'xpan'], (msg) => this._onSocket(msg));
     Hooks.on('canvasReady', () => {
       this.votes.clear();
@@ -1003,7 +1005,8 @@ export const Explore = {
     if (a.startsWith('set-')) {
       return Settlements.action(a, ct, party, heroes, async () => {
         await this.rest();
-        this.refresh();
+        this.closeEvent();
+        Hooks.call(`${MODULE_ID}.interlude`, 'assentamento', { rested: true });
       });
     }
     if (a === 'npc-add') return this._saveCt({ ...ct, npcs: [...npcs, await NpcGen.generate(lv)] });
@@ -1092,6 +1095,7 @@ export const Explore = {
     else if (a === 'te-rest') {
       await this.rest();
       this.closeEvent();
+      Hooks.call(`${MODULE_ID}.interlude`, 'ermos', { rested: true });
     }
     return this.refresh();
   },
@@ -1314,6 +1318,7 @@ export const Explore = {
     if (a === 'lock' && gm) return this.save({ locked: !this.state().locked });
     if (a === 'period' && gm) return this.advance(6);
     if (a === 'rest' && gm) return this.rest();
+    if (a === 'interlude' && gm) return Hooks.call(`${MODULE_ID}.interlude`, this.partyHex() && this.terrainOf(this.partyHex()) === 'assentamento' ? 'assentamento' : 'ermos');
     if (a === 'roll' && gm) {
       const here = this.partyHex();
       const heroes = this.heroes();
@@ -1506,6 +1511,7 @@ export const Explore = {
           <button class="osc-xb" data-x="roll">ROLAR VIAGEM</button>
           <button class="osc-xb" data-x="period">AVANÇAR PERÍODO</button>
           <button class="osc-xb" data-x="rest">DESCANSO → MANHÃ</button>
+          <button class="osc-xb" data-x="interlude">☾ INTERLÚDIO</button>
         </div>` : ''}
       </div>
       ${this.editor ? '' : voteLine}

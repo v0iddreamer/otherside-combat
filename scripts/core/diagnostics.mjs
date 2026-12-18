@@ -71,6 +71,8 @@ function checks() {
     ['Fabula Ultima', 'NPC com função e patente (gerador escala o nível)', () => { const f = CONFIG.Actor?.dataModels?.npc?.schema?.fields; return !f || (!!f.role && !!f.rank && !!f.level); }, WARN],
     ['Fabula Ultima', 'Actor.rest (descanso no assentamento)', () => fn(CONFIG.Actor?.documentClass?.prototype, 'rest'), WARN],
     ['Fabula Ultima', 'ator Grupo com zênites (estalagem, recarga de PI)', () => { const f = CONFIG.Actor?.dataModels?.party?.schema?.fields; return !f || !!f.resources; }, WARN],
+    ['Fabula Ultima', 'Laços na ficha (system.bonds)', () => { const f = CONFIG.Actor?.dataModels?.character?.schema?.fields; return !f || !!f.bonds; }, WARN],
+    ['Fabula Ultima', 'Atividades de Acampamento (item optionalFeature)', () => !CONFIG.Item?.dataModels || !!CONFIG.Item.dataModels.optionalFeature, WARN],
     // remendos do próprio Otherside: conferem que foram aplicados
     ['Remendos', 'facção: herói sem token é do grupo', () => !!getter(protoOf(Combatant), 'faction')?._osc, ERR],
     ['Remendos', 'alvos sem token (setDefaultTargets)', () => !!configurer?.setDefaultTargets?._osc, ERR],

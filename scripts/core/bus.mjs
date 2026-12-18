@@ -9,6 +9,7 @@
  *   dmgtype      elemento do último dano (stage.mjs)
  *   view / view? câmera da Transmissão seguindo o mestre (broadcast.mjs)
  *   xvote xcount xclear xevent xclose xpan   Modo Exploração (explore.mjs)
+ *   ilreq        pedido de jogador no Interlúdio (features/interlude)
  *
  * O Foundry não entrega a mensagem para quem a enviou: quem emite aplica em si mesmo antes.
  */
